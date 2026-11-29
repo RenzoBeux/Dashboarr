@@ -28,6 +28,7 @@ export const SERVICE_IDS = [
   "cleanuparr",
   "pihole",
   "maintainerr",
+  "dozzle",
   "adguard",
   "beszel",
 ] as const;
@@ -259,6 +260,7 @@ export const SERVICE_DEFAULTS: Record<
   // are root-mounted under their own /api prefix (the Cleanuparr pattern). The
   // API itself is unauthenticated; httpAuth carries optional reverse-proxy
   // Basic/Digest credentials, and nothing is sent on an open LAN.
+  dozzle: { name: "Dozzle", defaultPort: 8080, apiBasePath: "/api", pingPath: "/version" },
   maintainerr: {
     name: "Maintainerr",
     defaultPort: 6246,
