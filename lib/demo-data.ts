@@ -4871,6 +4871,30 @@ export function getDemoResponse(
       }
       return undefined;
     }
+    case "profilarr": {
+      if (normalized === "/status") {
+        return {
+          version: "2.0.0",
+          databases: [{ id: 1, name: "Dictionarry", enabled: true, lastSyncedAt: null }],
+          arrs: [{
+            id: 1,
+            name: "Sonarr",
+            type: "sonarr",
+            enabled: true,
+            sync: {
+              qualityProfiles: { status: "idle", lastSyncedAt: null },
+              delayProfiles: { status: "idle", lastSyncedAt: null, configured: false },
+              mediaManagement: { status: "idle", lastSyncedAt: null, configured: false },
+            },
+          }],
+        };
+      }
+      if (method === "POST" && /^\/databases\/\d+\/sync$/.test(basePath)) return { jobId: 1 };
+      if (normalized === "/jobs/:id") {
+        return { status: "success", result: { status: "skipped", output: "No updates available" } };
+      }
+      return undefined;
+    }
     case "maintainerr": {
       if (normalized === "/api/health") return DEMO_MAINTAINERR_HEALTH;
       if (normalized === "/api/app/status") return DEMO_MAINTAINERR_VERSION;

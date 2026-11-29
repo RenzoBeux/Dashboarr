@@ -300,6 +300,13 @@ export const SERVICE_CATALOG: Record<ServiceId, ServiceCatalogEntry> = {
     // every active session, so it belongs before configuring, not after.
     apiKeyHint: "Settings > Web interface / API > Configure app password",
   },
+  profilarr: {
+    category: "automation",
+    tagline: "Manage and sync Sonarr and Radarr profiles",
+    keywords: ["profiles", "custom formats", "sync", "dictionarry", "arr"],
+    authShape: "apiKey",
+    apiKeyHint: "Settings > Security > API Keys",
+  },
   maintainerr: {
     category: "requests",
     tagline: "Plex library maintenance",

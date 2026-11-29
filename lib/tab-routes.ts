@@ -29,6 +29,7 @@ export const PICKABLE_SERVICE_TABS = [
   "cleanuparr",
   "pihole",
   "maintainerr",
+  "profilarr",
   "adguard",
   "beszel",
 ] as const;
@@ -75,6 +76,7 @@ const SERVICE_TO_TAB: Partial<Record<ServiceId, PickableServiceTab>> = {
   cleanuparr: "cleanuparr",
   pihole: "pihole",
   maintainerr: "maintainerr",
+  profilarr: "profilarr",
   adguard: "adguard",
   beszel: "beszel",
 };
@@ -114,6 +116,7 @@ const TAB_TO_SERVICES: Partial<Record<PickableServiceTab, ServiceId[]>> = {
   cleanuparr: ["cleanuparr"],
   pihole: ["pihole"],
   maintainerr: ["maintainerr"],
+  profilarr: ["profilarr"],
   adguard: ["adguard"],
   beszel: ["beszel"],
 };
@@ -270,6 +273,7 @@ export const TAB_LABELS: Record<AnyTabRouteId, string> = {
   cleanuparr: "Cleanuparr",
   pihole: "Pi-hole",
   maintainerr: "Maintainerr",
+  profilarr: "Profilarr",
   adguard: "AdGuard Home",
   beszel: "Beszel",
   settings: "Settings",

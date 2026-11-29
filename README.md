@@ -71,6 +71,7 @@ Dashboarr is a native mobile app (Android & iOS) that connects directly to your 
 | **Autobrr** | Push stats, release feed with retry, filter toggles, IRC network health & restart |
 | **Cleanuparr** | Strike/removal/cleanup stats, scheduled jobs with run-now, client health, event feed |
 | **Pi-hole** | Timed blocking disable with countdown, Gravity update, 24h query stats & graph, top domains/clients, live query log, local CNAME records (v6+) |
+| **Profilarr** | Linked databases and Radarr/Sonarr profile-sync status, with on-demand database sync and job results |
 | **Maintainerr** | Rule-built collection overview, scheduled-media and active-collection counts, per-collection action (auto-delete, unmonitor, quality-profile change) and retention window, database-health banner |
 | **AdGuard Home** | Timed protection disable with countdown, query stats & graph, top domains/clients, filter list status & update, live query log, local DNS rewrites |
 | **Beszel** | Hub server monitoring — systems overview, per-system CPU/memory/disk/GPU stats with historical charts, Docker container list |
@@ -192,6 +193,10 @@ All service configuration is done in the **Settings** tab within the app:
 2. Enter each service's **local URL**, **remote URL**, and **API key**
 3. Optionally set your **home WiFi SSID** for automatic local/remote URL switching
 4. Reorder dashboard cards by entering edit mode on the dashboard
+
+### Profilarr
+
+Use the base URL of a Profilarr v2 instance and an API key with **System → Read** for the connection test and overview. To start a database sync and follow its result, also grant **Databases → Write** and **Jobs → Read**. Instance custom headers are sent with each request. See the [Profilarr API reference](https://jsr.io/@dictionarry/profilarr-api) for the v1 API contract.
 
 ### Using Dashboarr with Tailscale (or any VPN)
 
