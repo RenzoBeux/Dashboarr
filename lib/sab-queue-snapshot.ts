@@ -219,14 +219,14 @@ export function sabSnapshotNeedsRead(
  * read that has it, so polled pages keep the rows on screen live without
  * moving any job. A job that finished stays until the next snapshot rather
  * than a job that only moved going missing. The header (speed, size left,
- * paused) is the newest page's.
+ * paused) is the newest page's. `readAt` is when the order was read.
  */
 export function mergeSabQueue(
   snapshot: SabQueueSnapshot | undefined,
   snapshotReadAt: number,
   pages: readonly SabPageRead[],
   statusFiltered: boolean,
-): { queue: SabQueue; complete: boolean } | undefined {
+): { queue: SabQueue; complete: boolean; readAt: number } | undefined {
   const head = pages.find((p) => p.page === 0);
   if (!head) return undefined;
   const headIsWhole = sabPageEndsQueue(head.queue, 0, statusFiltered);
@@ -246,6 +246,7 @@ export function mergeSabQueue(
   return {
     queue: { ...header, slots: statusFiltered ? slots : withSabQueueEtas(slots, header) },
     complete: useSnapshot || headIsWhole,
+    readAt: useSnapshot ? snapshotReadAt : head.readAt,
   };
 }
 

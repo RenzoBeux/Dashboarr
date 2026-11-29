@@ -24,7 +24,7 @@ import { useModalFlow } from "@/hooks/use-modal-flow";
 import { useSabQueueSnapshot } from "@/hooks/use-sab-queue-snapshot";
 import { SAB_QUEUE_PAGE_SIZE } from "@/lib/sab-queue-snapshot";
 import { useMoveSabSlot } from "@/hooks/use-sab-queue-order";
-import { sabQueueMoveTarget, type SabQueueMove } from "@/lib/sab-queue-move";
+import { sabQueueMoveAvailable, type SabQueueMove } from "@/lib/sab-queue-move";
 import { toast, toastError } from "@/components/ui/toast";
 import {
   useSabHistory,
@@ -132,18 +132,21 @@ export default function SabSlotDetailScreen() {
           : Math.max(Number(queue!.noofslots) || 0, queueSlot.index + 1),
       }
     : null;
-  const moveTarget = (move: SabQueueMove) =>
-    slotPosition
-      ? sabQueueMoveTarget(move, slotPosition.position, slotPosition.length)
-      : null;
+  // After a move the order on screen is the old one until the queue is read
+  // again, so the buttons wait for that read.
+  const movedAt = moveSlot.data?.at;
+  const positionPending =
+    moveSlot.isPending || (movedAt !== undefined && queueView.orderReadAt < movedAt);
   const runMove = (move: SabQueueMove) => {
-    const target = moveTarget(move);
-    if (target === null) return;
+    if (!slotPosition) return;
     moveSlot.mutate(
-      { nzoId: nzo_id, position: target },
+      { nzoId: nzo_id, move, ...slotPosition },
       {
-        onSuccess: (result) => {
-          if (result.position < 0) toast("SABnzbd didn't move the download", "error");
+        onSuccess: ({ result }) => {
+          // SAB answers -1 when the job it was to move next to left first.
+          if (result && result.position < 0) {
+            toast("The queue changed before the move. Try again.", "error");
+          }
         },
         onError: (err) => toastError("Failed to move download", err),
       },
@@ -155,7 +158,11 @@ export default function SabSlotDetailScreen() {
       variant="outline"
       size="sm"
       onPress={() => runMove(move)}
-      disabled={moveSlot.isPending || moveTarget(move) === null}
+      disabled={
+        positionPending ||
+        !slotPosition ||
+        !sabQueueMoveAvailable(move, slotPosition.position, slotPosition.length)
+      }
       icon={<Icon icon={icon} size={14} color="#a1a1aa" />}
       className="flex-1"
     />
@@ -232,10 +239,14 @@ export default function SabSlotDetailScreen() {
         <Card className="mb-4">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-zinc-100 text-sm font-semibold">Queue position</Text>
-            <Text className="text-zinc-400 text-sm">
-              {(slotPosition.position + 1).toLocaleString()} of{" "}
-              {slotPosition.length.toLocaleString()}
-            </Text>
+            {positionPending ? (
+              <ActivityIndicator size="small" color="#3b82f6" />
+            ) : (
+              <Text className="text-zinc-400 text-sm">
+                {(slotPosition.position + 1).toLocaleString()} of{" "}
+                {slotPosition.length.toLocaleString()}
+              </Text>
+            )}
           </View>
           <View className="flex-row gap-2 mb-2">
             {moveButton("top", "Top", ChevronsUp)}

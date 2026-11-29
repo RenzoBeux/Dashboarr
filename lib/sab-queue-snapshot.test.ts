@@ -525,6 +525,7 @@ describe("the list and a job's detail, mounted together", () => {
     });
     return {
       views,
+      client,
       // A poll of one page, `ms` after the last thing that happened.
       poll: async (page: number, ms: number) => {
         now += ms;
@@ -602,6 +603,22 @@ describe("the list and a job's detail, mounted together", () => {
     await poll(0, 1000);
     await until(() => shown("newer"));
     expect(shown("job299")).toBe(false);
+  });
+
+  it("show a move inside the first page once read again after it", async () => {
+    // A job moved one up (#515), then the instance's queries invalidated, as
+    // useServiceMutation does. The first page in the cache predates the move,
+    // and a move inside it passes every check of a whole-queue read.
+    const sab = (mockSab.current = new FakeSab(jobs(300)));
+    const { views, client } = mount([]);
+    await until(() => views[0].complete);
+    const movedAt = (now += 1000);
+    sab.swap(4, 5);
+    now += 1000;
+    await act(() => client.invalidateQueries({ queryKey: ["sabnzbd", "sab"] }));
+    await until(() => views[0].orderReadAt > movedAt && !views[0].reading);
+    expect(ids(views[0].queue!.slots.slice(3, 7))).toEqual(["job3", "job5", "job4", "job6"]);
+    expect(views[0].queue!.slots[4].index).toBe(4);
   });
 
   it("show the same ETAs, whichever pages each polls", async () => {

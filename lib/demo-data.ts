@@ -4677,9 +4677,14 @@ export function getDemoResponse(
       if (mode === "queue") return { status: true };
       if (mode === "history") return DEMO_SAB_HISTORY;
       if (mode === "version") return DEMO_SAB_VERSION;
-      // Static fixture: report the move without reordering anything.
+      // Static fixture: report the move without reordering anything. value2
+      // is a job's nzo_id or an index, as SAB takes it.
       if (mode === "switch") {
-        return { result: { position: Number(params?.value2) || 0, priority: 0 } };
+        const slots = DEMO_SAB_QUEUE.queue.slots;
+        const byId = slots.findIndex((s) => s.nzo_id === String(params?.value2));
+        const position = byId >= 0 ? byId : Number(params?.value2);
+        const valid = Number.isInteger(position) && position >= 0 && position < slots.length;
+        return { result: { position: valid ? position : -1, priority: 0 } };
       }
       // pause/resume/addurl all return { status: true }
       return { status: true };
