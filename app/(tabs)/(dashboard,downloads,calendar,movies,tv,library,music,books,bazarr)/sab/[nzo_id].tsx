@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { View, Text, ActivityIndicator } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import {
@@ -20,11 +21,12 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { Button } from "@/components/ui/button";
 import { ActionSheet } from "@/components/ui/action-sheet";
 import { useModalFlow } from "@/hooks/use-modal-flow";
-import { useMoveSabSlot, useSabSlotPosition } from "@/hooks/use-sab-queue-order";
+import { useSabQueueSnapshot } from "@/hooks/use-sab-queue-snapshot";
+import { SAB_QUEUE_PAGE_SIZE } from "@/lib/sab-queue-snapshot";
+import { useMoveSabSlot } from "@/hooks/use-sab-queue-order";
 import { sabQueueMoveTarget, type SabQueueMove } from "@/lib/sab-queue-move";
 import { toast, toastError } from "@/components/ui/toast";
 import {
-  useSabQueue,
   useSabHistory,
   usePauseSabSlot,
   useResumeSabSlot,
@@ -53,11 +55,11 @@ export default function SabSlotDetailScreen() {
     nzo_id: string;
     instanceId?: string;
   }>();
-  const {
-    data: queue,
-    isLoading: queueLoading,
-    error: queueError,
-  } = useSabQueue(instanceId);
+  // The same queue as the Downloads list (#514), so the two show the same
+  // ETA, with the job's own page polled too once it's found.
+  const [jobPages, setJobPages] = useState<number[]>([]);
+  const queueView = useSabQueueSnapshot(instanceId, { livePages: jobPages });
+  const queue = queueView.queue;
   const {
     data: history,
     isLoading: historyLoading,
@@ -67,12 +69,19 @@ export default function SabSlotDetailScreen() {
   const resumeSlot = useResumeSabSlot(instanceId);
   const deleteSlot = useDeleteSabSlot(instanceId);
   const deleteHistory = useDeleteSabHistorySlot(instanceId);
+  const moveSlot = useMoveSabSlot(instanceId);
   const flow = useModalFlow<{ deleteSheet: void }>();
 
   const queueSlot = queue?.slots.find((s) => s.nzo_id === nzo_id);
   const historySlot = history?.slots.find((s) => s.nzo_id === nzo_id);
-  const positionQuery = useSabSlotPosition(nzo_id, instanceId, !!queueSlot);
-  const moveSlot = useMoveSabSlot(instanceId);
+  const jobPage = queueSlot ? Math.floor(queueSlot.index / SAB_QUEUE_PAGE_SIZE) : 0;
+  useEffect(() => {
+    setJobPages((prev) => (prev[0] === jobPage ? prev : [jobPage]));
+  }, [jobPage]);
+  // Not in the first page: wait for the whole queue before calling it gone.
+  const queueLoading =
+    queueView.isLoading || (!queueSlot && !queueView.complete && !queueView.readError);
+  const queueError = queueView.error ?? (queueView.complete ? null : queueView.readError);
 
   if (!queueSlot && !historySlot) {
     // "Not found" only after both queue and history have actually resolved.
@@ -113,7 +122,16 @@ export default function SabSlotDetailScreen() {
   const isPaused = status === "Paused";
   const badgeVariant = getBadgeVariant(status);
 
-  const slotPosition = positionQuery.data ?? null;
+  // Where the job sits (#515), from the same read of the queue as its order
+  // in Downloads: the whole queue once read, the first page until then.
+  const slotPosition = queueSlot
+    ? {
+        position: queueSlot.index,
+        length: queueView.complete
+          ? queue!.slots.length
+          : Math.max(Number(queue!.noofslots) || 0, queueSlot.index + 1),
+      }
+    : null;
   const moveTarget = (move: SabQueueMove) =>
     slotPosition
       ? sabQueueMoveTarget(move, slotPosition.position, slotPosition.length)
@@ -210,18 +228,14 @@ export default function SabSlotDetailScreen() {
       </Card>
 
       {/* Queue order (#515): SAB's mode=switch. */}
-      {inQueue && (
+      {inQueue && slotPosition && (
         <Card className="mb-4">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-zinc-100 text-sm font-semibold">Queue position</Text>
-            {slotPosition ? (
-              <Text className="text-zinc-400 text-sm">
-                {(slotPosition.position + 1).toLocaleString()} of{" "}
-                {slotPosition.length.toLocaleString()}
-              </Text>
-            ) : positionQuery.isLoading ? (
-              <ActivityIndicator size="small" color="#3b82f6" />
-            ) : null}
+            <Text className="text-zinc-400 text-sm">
+              {(slotPosition.position + 1).toLocaleString()} of{" "}
+              {slotPosition.length.toLocaleString()}
+            </Text>
           </View>
           <View className="flex-row gap-2 mb-2">
             {moveButton("top", "Top", ChevronsUp)}

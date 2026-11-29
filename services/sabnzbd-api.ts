@@ -1,5 +1,6 @@
 import { serviceRequest } from "@/lib/http-client";
 import type { SabHistory, SabQueue } from "@/lib/types";
+import type { SabQueueQuery } from "@/lib/sab-queue-snapshot";
 
 // SABnzbd has a single endpoint at /api?mode=<command>; this module just maps
 // each call we care about to the right `mode` + params. Auth (apikey + output)
@@ -24,12 +25,29 @@ interface SabStatusEnvelope {
 
 // --- Queue ---
 
-export async function getSabQueue(instanceId?: string): Promise<SabQueue> {
+// mode=queue, whole or sliced (see SabQueueQuery). Unsliced, a few thousand
+// jobs come to over a megabyte (#514).
+export async function getSabQueue(
+  instanceId?: string,
+  query: SabQueueQuery = {},
+): Promise<SabQueue> {
+  const params: Record<string, string | number> = { mode: "queue" };
+  if (query.start) params.start = query.start;
+  if (query.limit) params.limit = query.limit;
+  if (query.status?.length) params.status = query.status.join(",");
+  if (query.nzoIds?.length) params.nzo_ids = query.nzoIds.join(",");
   const env = await serviceRequest<SabQueueEnvelope>("sabnzbd", "", {
-    params: { mode: "queue" },
+    params,
     instanceId,
   });
   return env.queue;
+}
+
+// The queue's header fields (speed, size left, pause state, speed limit) with a
+// single job, for callers that never read the job list. SAB computes the header
+// over the whole queue regardless of the window.
+export function getSabQueueSummary(instanceId?: string): Promise<SabQueue> {
+  return getSabQueue(instanceId, { limit: 1 });
 }
 
 export async function getSabHistory(
@@ -139,36 +157,6 @@ export async function moveSabSlot(
     instanceId,
   });
   return env.result ?? { position: -1, priority: 0 };
-}
-
-export interface SabSlotPosition {
-  // 0-based index in SAB's queue order.
-  position: number;
-  // Jobs in the whole queue.
-  length: number;
-}
-
-const POSITION_PAGE_SIZE = 200;
-
-// Where one job sits in the queue. SAB can't answer that directly: under an
-// nzo_ids filter `index` counts from 0 within the matches. So this pages
-// through the queue in SAB's order until the job turns up, which is a single
-// request for a job near the top. null when the job is no longer queued.
-export async function findSabSlotPosition(
-  nzoId: string,
-  instanceId?: string,
-): Promise<SabSlotPosition | null> {
-  for (let start = 0; ; start += POSITION_PAGE_SIZE) {
-    const env = await serviceRequest<SabQueueEnvelope>("sabnzbd", "", {
-      params: { mode: "queue", start, limit: POSITION_PAGE_SIZE },
-      instanceId,
-    });
-    const slots = env.queue.slots ?? [];
-    const length = Number(env.queue.noofslots) || 0;
-    const i = slots.findIndex((s) => s.nzo_id === nzoId);
-    if (i >= 0) return { position: start + i, length: Math.max(length, start + i + 1) };
-    if (slots.length < POSITION_PAGE_SIZE || start + slots.length >= length) return null;
-  }
 }
 
 export async function deleteSabHistorySlot(
