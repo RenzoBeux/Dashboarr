@@ -133,6 +133,32 @@ export async function deleteSabSlot(
   await serviceRequest<SabStatusEnvelope>("sabnzbd", "", { params, instanceId });
 }
 
+// --- Queue order (#515) ---
+
+export interface SabMoveResult {
+  // The job's new index, -1 when SAB moved nothing (a job gone, same slot).
+  position: number;
+  // SAB's numeric priority after the move (see moveSabSlot).
+  priority: number;
+}
+
+// mode=switch: SAB takes the job out and puts it in the slot of `target`
+// (NzbQueue.switch), a job's nzo_id or an index into the queue as SAB holds it
+// then (resolveSabQueueMove picks which). SAB keeps the queue grouped by
+// priority: moving among jobs of another priority can give the job theirs,
+// which is why the answer carries the priority too.
+export async function moveSabSlot(
+  nzoId: string,
+  target: string | number,
+  instanceId?: string,
+): Promise<SabMoveResult> {
+  const env = await serviceRequest<{ result?: SabMoveResult }>("sabnzbd", "", {
+    params: { mode: "switch", value: nzoId, value2: target },
+    instanceId,
+  });
+  return env.result ?? { position: -1, priority: 0 };
+}
+
 export async function deleteSabHistorySlot(
   nzoId: string,
   deleteFiles = false,

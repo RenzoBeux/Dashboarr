@@ -164,6 +164,19 @@ export function sabPageAgrees(snapshot: SabQueueSnapshot, queue: SabQueue, page:
   return received.length === held.length && received.every((s, i) => s.nzo_id === held[i].nzo_id);
 }
 
+// The read the jobs' order (each slot's `index`) comes from: the whole-queue
+// read, or the first page while it holds the whole queue.
+export interface SabQueueOrderRead {
+  // When the order on screen was read, 0 before any read.
+  readAt: number;
+  // A read of it is running.
+  reading: boolean;
+  // The last read of it failed, and when (0 for never). A failure older than
+  // `readAt` was followed by a good read.
+  error: Error | null;
+  failedAt: number;
+}
+
 // A polled page and when it was read (dataUpdatedAt).
 export interface SabPageRead {
   page: number;
@@ -219,14 +232,14 @@ export function sabSnapshotNeedsRead(
  * read that has it, so polled pages keep the rows on screen live without
  * moving any job. A job that finished stays until the next snapshot rather
  * than a job that only moved going missing. The header (speed, size left,
- * paused) is the newest page's.
+ * paused) is the newest page's. `readAt` is when the order was read.
  */
 export function mergeSabQueue(
   snapshot: SabQueueSnapshot | undefined,
   snapshotReadAt: number,
   pages: readonly SabPageRead[],
   statusFiltered: boolean,
-): { queue: SabQueue; complete: boolean } | undefined {
+): { queue: SabQueue; complete: boolean; readAt: number } | undefined {
   const head = pages.find((p) => p.page === 0);
   if (!head) return undefined;
   const headIsWhole = sabPageEndsQueue(head.queue, 0, statusFiltered);
@@ -246,6 +259,7 @@ export function mergeSabQueue(
   return {
     queue: { ...header, slots: statusFiltered ? slots : withSabQueueEtas(slots, header) },
     complete: useSnapshot || headIsWhole,
+    readAt: useSnapshot ? snapshotReadAt : head.readAt,
   };
 }
 

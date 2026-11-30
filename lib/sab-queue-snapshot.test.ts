@@ -17,6 +17,7 @@ import {
   type SabQueueQuery,
 } from "@/lib/sab-queue-snapshot";
 import { compareAddedDesc, pickLivePages, type UnifiedItem } from "@/lib/usenet-adapter";
+import { sabQueueMoveStatus } from "@/lib/sab-queue-move";
 import type { SabQueue, SabQueueSlot } from "@/lib/types";
 import {
   useSabQueueSnapshot,
@@ -525,6 +526,7 @@ describe("the list and a job's detail, mounted together", () => {
     });
     return {
       views,
+      client,
       // A poll of one page, `ms` after the last thing that happened.
       poll: async (page: number, ms: number) => {
         now += ms;
@@ -602,6 +604,67 @@ describe("the list and a job's detail, mounted together", () => {
     await poll(0, 1000);
     await until(() => shown("newer"));
     expect(shown("job299")).toBe(false);
+  });
+
+  it("show a move inside the first page once read again after it", async () => {
+    // A job moved one up (#515), then the instance's queries invalidated, as
+    // useServiceMutation does. The first page in the cache predates the move,
+    // and a move inside it passes every check of a whole-queue read.
+    const sab = (mockSab.current = new FakeSab(jobs(300)));
+    const { views, client } = mount([]);
+    await until(() => views[0].complete);
+    const movedAt = (now += 1000);
+    sab.swap(4, 5);
+    now += 1000;
+    await act(() => client.invalidateQueries({ queryKey: ["sabnzbd", "sab"] }));
+    await until(() => views[0].order.readAt > movedAt && !views[0].reading);
+    expect(ids(views[0].queue!.slots.slice(3, 7))).toEqual(["job3", "job5", "job4", "job6"]);
+    expect(views[0].queue!.slots[4].index).toBe(4);
+  });
+
+  it("say the read after a move failed, and read again on Retry", async () => {
+    // The reviewer's case: SAB took the move, then the read after it failed.
+    // Without a Retry the next try waits out the gap (6 s for 300 jobs, 46 s
+    // for 2,300).
+    const sab = (mockSab.current = new FakeSab(jobs(300)));
+    const { views, client } = mount([]);
+    await until(() => views[0].complete);
+    const movedAt = (now += 1000);
+    sab.swap(4, 5);
+    sab.failing = (query) => (query.start ?? 0) > 0;
+    now += 1000;
+    const status = () => sabQueueMoveStatus(false, movedAt, views[0].order);
+    await act(() => client.invalidateQueries({ queryKey: ["sabnzbd", "sab"] }));
+    await until(() => status() === "failed");
+    expect(views[0].order.error?.message).toBe("Request timed out");
+
+    // Reads work again, and Retry reads the queue at once.
+    sab.failing = undefined;
+    await act(async () => {
+      await views[0].refetch();
+    });
+    await until(() => status() === "idle");
+    expect(ids(views[0].queue!.slots.slice(3, 7))).toEqual(["job3", "job5", "job4", "job6"]);
+  });
+
+  it("say the same of a queue the first page holds", async () => {
+    const sab = (mockSab.current = new FakeSab(jobs(50)));
+    const { views, client } = mount([]);
+    await until(() => views[0].complete);
+    const movedAt = (now += 1000);
+    sab.swap(4, 5);
+    sab.failing = () => true;
+    now += 1000;
+    const status = () => sabQueueMoveStatus(false, movedAt, views[0].order);
+    await act(() => client.invalidateQueries({ queryKey: ["sabnzbd", "sab"] }));
+    await until(() => status() === "failed");
+
+    sab.failing = undefined;
+    await act(async () => {
+      await views[0].refetch();
+    });
+    await until(() => status() === "idle");
+    expect(ids(views[0].queue!.slots.slice(3, 7))).toEqual(["job3", "job5", "job4", "job6"]);
   });
 
   it("show the same ETAs, whichever pages each polls", async () => {

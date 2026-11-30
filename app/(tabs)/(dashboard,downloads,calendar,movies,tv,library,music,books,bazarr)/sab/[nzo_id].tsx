@@ -1,7 +1,17 @@
 import { useEffect, useState } from "react";
 import { View, Text, ActivityIndicator } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Pause, Play, Trash2, ArrowDown, Clock } from "lucide-react-native";
+import {
+  Pause,
+  Play,
+  Trash2,
+  ArrowDown,
+  Clock,
+  ChevronsUp,
+  ChevronUp,
+  ChevronDown,
+  ChevronsDown,
+} from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -13,6 +23,13 @@ import { ActionSheet } from "@/components/ui/action-sheet";
 import { useModalFlow } from "@/hooks/use-modal-flow";
 import { useSabQueueSnapshot } from "@/hooks/use-sab-queue-snapshot";
 import { SAB_QUEUE_PAGE_SIZE } from "@/lib/sab-queue-snapshot";
+import { useMoveSabSlot } from "@/hooks/use-sab-queue-order";
+import {
+  sabQueueMoveAvailable,
+  sabQueueMoveStatus,
+  type SabQueueMove,
+} from "@/lib/sab-queue-move";
+import { toast, toastError } from "@/components/ui/toast";
 import {
   useSabHistory,
   usePauseSabSlot,
@@ -56,6 +73,7 @@ export default function SabSlotDetailScreen() {
   const resumeSlot = useResumeSabSlot(instanceId);
   const deleteSlot = useDeleteSabSlot(instanceId);
   const deleteHistory = useDeleteSabHistorySlot(instanceId);
+  const moveSlot = useMoveSabSlot(instanceId);
   const flow = useModalFlow<{ deleteSheet: void }>();
 
   const queueSlot = queue?.slots.find((s) => s.nzo_id === nzo_id);
@@ -107,6 +125,54 @@ export default function SabSlotDetailScreen() {
     : 0;
   const isPaused = status === "Paused";
   const badgeVariant = getBadgeVariant(status);
+
+  // Where the job sits (#515), from the same read of the queue as its order
+  // in Downloads: the whole queue once read, the first page until then.
+  const slotPosition = queueSlot
+    ? {
+        position: queueSlot.index,
+        length: queueView.complete
+          ? queue!.slots.length
+          : Math.max(Number(queue!.noofslots) || 0, queueSlot.index + 1),
+      }
+    : null;
+  // After a move the order on screen is the old one until the queue is read
+  // again, so the buttons wait for that read, or a retry when it failed.
+  const moveStatus = sabQueueMoveStatus(
+    moveSlot.isPending,
+    moveSlot.data?.at,
+    queueView.order,
+  );
+  const runMove = (move: SabQueueMove) => {
+    if (!slotPosition) return;
+    moveSlot.mutate(
+      { nzoId: nzo_id, move, ...slotPosition },
+      {
+        onSuccess: ({ result }) => {
+          // SAB answers -1 when the job it was to move next to left first.
+          if (result && result.position < 0) {
+            toast("The queue changed before the move. Try again.", "error");
+          }
+        },
+        onError: (err) => toastError("Failed to move download", err),
+      },
+    );
+  };
+  const moveButton = (move: SabQueueMove, label: string, icon: typeof ChevronUp) => (
+    <Button
+      label={label}
+      variant="outline"
+      size="sm"
+      onPress={() => runMove(move)}
+      disabled={
+        moveStatus !== "idle" ||
+        !slotPosition ||
+        !sabQueueMoveAvailable(move, slotPosition.position, slotPosition.length)
+      }
+      icon={<Icon icon={icon} size={14} color="#a1a1aa" />}
+      className="flex-1"
+    />
+  );
 
   const runDelete = (deleteFiles: boolean) => {
     if (inQueue) {
@@ -173,6 +239,50 @@ export default function SabSlotDetailScreen() {
           />
         )}
       </Card>
+
+      {/* Queue order (#515): SAB's mode=switch. */}
+      {inQueue && slotPosition && (
+        <Card className="mb-4">
+          <View className="flex-row items-center justify-between mb-3">
+            <Text className="text-zinc-100 text-sm font-semibold">Queue position</Text>
+            {moveStatus === "idle" ? (
+              <Text className="text-zinc-400 text-sm">
+                {(slotPosition.position + 1).toLocaleString()} of{" "}
+                {slotPosition.length.toLocaleString()}
+              </Text>
+            ) : moveStatus !== "failed" ? (
+              <ActivityIndicator size="small" color="#3b82f6" />
+            ) : null}
+          </View>
+          {/* SAB answered the move, but the queue couldn't be read after it.
+              Retrying swaps this for the spinner; it is also retried on its
+              own, on the snapshot's schedule. */}
+          {moveStatus === "failed" && (
+            <View className="gap-2 mb-3">
+              <ErrorBanner error={queueView.order.error} title="Couldn't read the queue again" />
+              <Button
+                label="Retry"
+                variant="outline"
+                size="sm"
+                onPress={() => void queueView.refetch()}
+                className="self-center"
+              />
+            </View>
+          )}
+          <View className="flex-row gap-2 mb-2">
+            {moveButton("top", "Top", ChevronsUp)}
+            {moveButton("up", "Up", ChevronUp)}
+          </View>
+          <View className="flex-row gap-2">
+            {moveButton("down", "Down", ChevronDown)}
+            {moveButton("bottom", "Bottom", ChevronsDown)}
+          </View>
+          <Text className="text-zinc-500 text-xs mt-3">
+            SABnzbd keeps jobs grouped by priority, so a move can change this
+            job&apos;s priority.
+          </Text>
+        </Card>
+      )}
 
       {/* Actions */}
       <View className="flex-row gap-3">

@@ -14,6 +14,7 @@ import {
   sabQueueSnapshotKey,
   sabSnapshotNeedsRead,
   type SabPageRead,
+  type SabQueueOrderRead,
   type SabQueueQuery,
 } from "@/lib/sab-queue-snapshot";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
@@ -43,6 +44,8 @@ export interface SabQueueSnapshotView {
   readError: Error | null;
   // A read of the whole queue is running.
   reading: boolean;
+  // The read the order of `queue` comes from (each job's index).
+  order: SabQueueOrderRead;
   retryRead: () => void;
   // Pull-to-refresh: the polled pages and a fresh whole-queue read.
   refetch: () => Promise<unknown>;
@@ -132,13 +135,18 @@ export function useSabQueueSnapshot(
 
   const snapshotQuery = useQuery({
     queryKey: sabQueueSnapshotKey(id, status),
-    queryFn: ({ signal }) =>
-      readSabQueueSnapshot(
+    queryFn: ({ signal }) => {
+      // A first page from before an invalidation (a move, say) isn't a place
+      // to start: a move inside it passes every check and would come back as
+      // the new order.
+      const headState = queryClient.getQueryState<SabQueue>(sabQueuePageKey(id, status, 0));
+      return readSabQueueSnapshot(
         read,
         status,
-        queryClient.getQueryData<SabQueue>(sabQueuePageKey(id, status, 0)),
+        headState?.isInvalidated ? undefined : headState?.data,
         signal,
-      ),
+      );
+    },
     // Not needed while the first page holds the whole queue.
     enabled: active && !!head.data && !headIsWhole,
     // Re-read by sabSnapshotNeedsRead (below) or an invalidation.
@@ -188,6 +196,12 @@ export function useSabQueueSnapshot(
     // failure next to the stale rows, or its spinner while the rest loads.
     readError: headIsWhole ? null : snapshotQuery.error,
     reading: snapshotFetching,
+    order: {
+      readAt: merged?.readAt ?? 0,
+      reading: headIsWhole ? head.isFetching : snapshotFetching,
+      error: headIsWhole ? head.error : snapshotQuery.error,
+      failedAt: headIsWhole ? head.errorUpdatedAt : snapshotQuery.errorUpdatedAt,
+    },
     retryRead,
     refetch,
   };
