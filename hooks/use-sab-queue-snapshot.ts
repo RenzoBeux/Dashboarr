@@ -14,6 +14,7 @@ import {
   sabQueueSnapshotKey,
   sabSnapshotNeedsRead,
   type SabPageRead,
+  type SabQueueOrderRead,
   type SabQueueQuery,
 } from "@/lib/sab-queue-snapshot";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
@@ -43,8 +44,8 @@ export interface SabQueueSnapshotView {
   readError: Error | null;
   // A read of the whole queue is running.
   reading: boolean;
-  // When the order of `queue` (each job's index) was read, 0 before any read.
-  orderReadAt: number;
+  // The read the order of `queue` comes from (each job's index).
+  order: SabQueueOrderRead;
   retryRead: () => void;
   // Pull-to-refresh: the polled pages and a fresh whole-queue read.
   refetch: () => Promise<unknown>;
@@ -195,7 +196,12 @@ export function useSabQueueSnapshot(
     // failure next to the stale rows, or its spinner while the rest loads.
     readError: headIsWhole ? null : snapshotQuery.error,
     reading: snapshotFetching,
-    orderReadAt: merged?.readAt ?? 0,
+    order: {
+      readAt: merged?.readAt ?? 0,
+      reading: headIsWhole ? head.isFetching : snapshotFetching,
+      error: headIsWhole ? head.error : snapshotQuery.error,
+      failedAt: headIsWhole ? head.errorUpdatedAt : snapshotQuery.errorUpdatedAt,
+    },
     retryRead,
     refetch,
   };

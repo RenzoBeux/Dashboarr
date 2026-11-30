@@ -164,6 +164,19 @@ export function sabPageAgrees(snapshot: SabQueueSnapshot, queue: SabQueue, page:
   return received.length === held.length && received.every((s, i) => s.nzo_id === held[i].nzo_id);
 }
 
+// The read the jobs' order (each slot's `index`) comes from: the whole-queue
+// read, or the first page while it holds the whole queue.
+export interface SabQueueOrderRead {
+  // When the order on screen was read, 0 before any read.
+  readAt: number;
+  // A read of it is running.
+  reading: boolean;
+  // The last read of it failed, and when (0 for never). A failure older than
+  // `readAt` was followed by a good read.
+  error: Error | null;
+  failedAt: number;
+}
+
 // A polled page and when it was read (dataUpdatedAt).
 export interface SabPageRead {
   page: number;

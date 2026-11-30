@@ -5,6 +5,7 @@ import {
   SabJobNotQueuedError,
   resolveSabQueueMove,
   sabQueueMoveAvailable,
+  sabQueueMoveStatus,
   type SabQueueMove,
 } from "@/lib/sab-queue-move";
 import type { SabQueueQuery } from "@/lib/sab-queue-snapshot";
@@ -22,6 +23,35 @@ describe("sabQueueMoveAvailable", () => {
     expect(sabQueueMoveAvailable("down", 9, 10)).toBe(false);
     expect(sabQueueMoveAvailable("bottom", 9, 10)).toBe(false);
     expect(sabQueueMoveAvailable("down", 0, 1)).toBe(false);
+  });
+});
+
+describe("sabQueueMoveStatus", () => {
+  const order = (readAt: number, failedAt = 0, reading = false) => ({
+    readAt,
+    failedAt,
+    reading,
+    error: failedAt ? new Error("Request timed out") : null,
+  });
+
+  it("is idle with no move, or once the order was read after it", () => {
+    expect(sabQueueMoveStatus(false, undefined, order(1000))).toBe("idle");
+    expect(sabQueueMoveStatus(false, 2000, order(2500))).toBe("idle");
+    // A failure the good read came after doesn't count.
+    expect(sabQueueMoveStatus(false, 2000, order(2500, 2200))).toBe("idle");
+  });
+
+  it("waits while the move runs and the order is from before it", () => {
+    expect(sabQueueMoveStatus(true, undefined, order(1000))).toBe("moving");
+    expect(sabQueueMoveStatus(false, 2000, order(1000, 0, true))).toBe("reading");
+    // Failed before the move: the read after it hasn't failed (yet).
+    expect(sabQueueMoveStatus(false, 2000, order(1000, 1500))).toBe("reading");
+  });
+
+  it("fails once the read after the move failed and none is running", () => {
+    expect(sabQueueMoveStatus(false, 2000, order(1000, 2600))).toBe("failed");
+    // A retry is running.
+    expect(sabQueueMoveStatus(false, 2000, order(1000, 2600, true))).toBe("reading");
   });
 });
 

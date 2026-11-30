@@ -24,7 +24,11 @@ import { useModalFlow } from "@/hooks/use-modal-flow";
 import { useSabQueueSnapshot } from "@/hooks/use-sab-queue-snapshot";
 import { SAB_QUEUE_PAGE_SIZE } from "@/lib/sab-queue-snapshot";
 import { useMoveSabSlot } from "@/hooks/use-sab-queue-order";
-import { sabQueueMoveAvailable, type SabQueueMove } from "@/lib/sab-queue-move";
+import {
+  sabQueueMoveAvailable,
+  sabQueueMoveStatus,
+  type SabQueueMove,
+} from "@/lib/sab-queue-move";
 import { toast, toastError } from "@/components/ui/toast";
 import {
   useSabHistory,
@@ -133,10 +137,12 @@ export default function SabSlotDetailScreen() {
       }
     : null;
   // After a move the order on screen is the old one until the queue is read
-  // again, so the buttons wait for that read.
-  const movedAt = moveSlot.data?.at;
-  const positionPending =
-    moveSlot.isPending || (movedAt !== undefined && queueView.orderReadAt < movedAt);
+  // again, so the buttons wait for that read, or a retry when it failed.
+  const moveStatus = sabQueueMoveStatus(
+    moveSlot.isPending,
+    moveSlot.data?.at,
+    queueView.order,
+  );
   const runMove = (move: SabQueueMove) => {
     if (!slotPosition) return;
     moveSlot.mutate(
@@ -159,7 +165,7 @@ export default function SabSlotDetailScreen() {
       size="sm"
       onPress={() => runMove(move)}
       disabled={
-        positionPending ||
+        moveStatus !== "idle" ||
         !slotPosition ||
         !sabQueueMoveAvailable(move, slotPosition.position, slotPosition.length)
       }
@@ -239,15 +245,30 @@ export default function SabSlotDetailScreen() {
         <Card className="mb-4">
           <View className="flex-row items-center justify-between mb-3">
             <Text className="text-zinc-100 text-sm font-semibold">Queue position</Text>
-            {positionPending ? (
-              <ActivityIndicator size="small" color="#3b82f6" />
-            ) : (
+            {moveStatus === "idle" ? (
               <Text className="text-zinc-400 text-sm">
                 {(slotPosition.position + 1).toLocaleString()} of{" "}
                 {slotPosition.length.toLocaleString()}
               </Text>
-            )}
+            ) : moveStatus !== "failed" ? (
+              <ActivityIndicator size="small" color="#3b82f6" />
+            ) : null}
           </View>
+          {/* SAB answered the move, but the queue couldn't be read after it.
+              Retrying swaps this for the spinner; it is also retried on its
+              own, on the snapshot's schedule. */}
+          {moveStatus === "failed" && (
+            <View className="gap-2 mb-3">
+              <ErrorBanner error={queueView.order.error} title="Couldn't read the queue again" />
+              <Button
+                label="Retry"
+                variant="outline"
+                size="sm"
+                onPress={() => void queueView.refetch()}
+                className="self-center"
+              />
+            </View>
+          )}
           <View className="flex-row gap-2 mb-2">
             {moveButton("top", "Top", ChevronsUp)}
             {moveButton("up", "Up", ChevronUp)}

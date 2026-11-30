@@ -1,6 +1,7 @@
 import {
   SAB_QUEUE_PAGE_SIZE,
   readSabQueueSnapshot,
+  type SabQueueOrderRead,
   type SabQueueQuery,
 } from "@/lib/sab-queue-snapshot";
 import type { SabQueue, SabQueueSlot } from "@/lib/types";
@@ -17,6 +18,29 @@ export function sabQueueMoveAvailable(
   length: number,
 ): boolean {
   return move === "top" || move === "up" ? position > 0 : position < length - 1;
+}
+
+/**
+ * Where the queue position card stands after a move:
+ * - moving: the move is being resolved and sent;
+ * - reading: SAB answered, and the order on screen is still from before;
+ * - failed: the read after the move failed and none is running, so the card
+ *   says so and offers a retry (it is also retried on its own, on the
+ *   snapshot's schedule);
+ * - idle: the order on screen was read after the last move, or there was none.
+ * The buttons wait in every state but idle: the position they go by is old.
+ */
+export type SabQueueMoveStatus = "idle" | "moving" | "reading" | "failed";
+
+export function sabQueueMoveStatus(
+  moving: boolean,
+  // When SAB answered the last move (SabMoveOutcome.at).
+  movedAt: number | undefined,
+  order: SabQueueOrderRead,
+): SabQueueMoveStatus {
+  if (moving) return "moving";
+  if (movedAt === undefined || order.readAt >= movedAt) return "idle";
+  return order.failedAt > movedAt && !order.reading ? "failed" : "reading";
 }
 
 // The job left the queue (finished, failed or deleted) before it could move.
@@ -71,6 +95,14 @@ function targetInWindow(
  * leaves between the read and the switch makes SAB answer -1 instead of
  * moving. Top stays index 0: SAB resolves it under its queue lock, so it is
  * always the head at that moment, and moves the job up or not at all.
+ *
+ * What's left is the one request between the read and the switch. If another
+ * client reorders the queue in it, SAB moves the job to the named job's slot
+ * wherever that is now, so Up can end lower; a job added in it stays below
+ * the one Bottom named. SAB can't rule that out: switch has no condition to
+ * check first (api.py _api_switch), it is the only call that moves one job,
+ * and its answer is the new position, not where the job came from, so the
+ * app can't tell from it which way the job went.
  *
  * The read is one window of the queue around where the job was last seen
  * (`hint`), or around the end for Bottom, and once more around where that
