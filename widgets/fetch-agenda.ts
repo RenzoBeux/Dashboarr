@@ -30,6 +30,10 @@ export type WidgetState =
 export interface WidgetViewModel {
   state: WidgetState;
   items: AgendaItem[];
+  // Set on ok/empty when some enabled instance didn't contribute: its request
+  // failed, or it has no URL on this network. The items are what the others
+  // returned, so an empty list doesn't mean nothing is releasing.
+  partial?: boolean;
 }
 
 function readLastAgenda(): AgendaItem[] {
@@ -134,8 +138,11 @@ export async function fetchAgenda(): Promise<WidgetViewModel> {
       maxItems: MAX_ITEMS,
     });
 
+    const partial =
+      sonarr.length < sonarrInsts.length || radarr.length < radarrInsts.length;
+
     setJSON(LAST_AGENDA_KEY, items);
-    return { state: items.length ? "ok" : "empty", items };
+    return { state: items.length ? "ok" : "empty", items, partial };
   } catch {
     return { state: "error", items: readLastAgenda() };
   }
