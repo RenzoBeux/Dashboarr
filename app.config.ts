@@ -142,6 +142,19 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       "com.apple.developer.networking.wifi-info": true,
       "com.apple.security.application-groups": [APP_GROUP],
     },
+    // Prebuild writes this to ios/Dashboarr/PrivacyInfo.xcprivacy, and pod
+    // install then adds the pods' own reasons to the same file. 1C8F.1: the app
+    // writes the widget snapshot to UserDefaults in the App Group above
+    // (ExtensionStorage in widgets/ios-widget.ts, whose pod ships no manifest).
+    // The widget declares its reading side in targets/widget/PrivacyInfo.xcprivacy.
+    privacyManifests: {
+      NSPrivacyAccessedAPITypes: [
+        {
+          NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryUserDefaults",
+          NSPrivacyAccessedAPITypeReasons: ["1C8F.1"],
+        },
+      ],
+    },
   },
   android: {
     // Android 12+ ignores full-screen splash images — the system splash is a

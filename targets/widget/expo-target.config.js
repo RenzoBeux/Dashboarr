@@ -2,6 +2,11 @@
 // prebuilt Xcode project by @bacons/apple-targets. The app writes a snapshot of
 // the agenda into the App Group (widgets/ios-widget.ts) and this extension only
 // renders it: no credentials, no requests to Sonarr/Radarr.
+//
+// Every file in this folder is synced into the target, so PrivacyInfo.xcprivacy
+// lands in the .appex: Apple wants a manifest in each executable's bundle. It
+// declares 1C8F.1 for reading the App Group's UserDefaults; the app declares
+// the same reason for writing it (ios.privacyManifests in app.config.ts).
 
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
 module.exports = (config) => ({

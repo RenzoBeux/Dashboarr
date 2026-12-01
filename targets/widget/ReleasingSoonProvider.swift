@@ -34,7 +34,7 @@ struct ReleasingSoonProvider: TimelineProvider {
         let upcoming = ReleasingSoonDates.upcoming(snapshot.items, now: now)
         posters = await PosterLoader.load(Array(upcoming.prefix(posterCount + 2)))
       }
-      let calendar = Calendar.current
+      let calendar = ReleasingSoonDates.calendar
       var dates = [now]
       var midnight = calendar.startOfDay(for: now)
       for _ in 0...(snapshot?.daysAhead ?? 7) {

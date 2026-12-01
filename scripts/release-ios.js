@@ -108,12 +108,42 @@ function findKeyId() {
   return files[0].match(/^AuthKey_(.+)\.p8$/)[1];
 }
 
-function findAppStoreProfile(teamId, bundleId) {
-  // An App Store / Distribution profile has TeamIdentifier=teamId,
-  // application-identifier=<teamId>.<bundleId>, and NO ProvisionedDevices key
-  // (the absence is the canonical marker of an App Store distribution profile;
-  // Development and Ad Hoc both list provisioned device UDIDs).
-  const wantedAppId = `${teamId}.${bundleId}`;
+// The fields the release needs from one decoded .mobileprovision (the XML
+// plist `security cms -D` prints), or null if it isn't a usable profile.
+function parseProfile(xml, file) {
+  const string = (key) =>
+    xml.match(new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`))?.[1];
+  const date = (key) => {
+    const m = xml.match(new RegExp(`<key>${key}</key>\\s*<date>([^<]+)</date>`));
+    return m ? Date.parse(m[1]) : NaN;
+  };
+  const team = xml.match(/<key>TeamIdentifier<\/key>\s*<array>\s*<string>([^<]+)<\/string>/);
+  const name = string("Name");
+  const uuid = string("UUID");
+  const appId = string("application-identifier");
+  if (!team || !name || !uuid || !appId) return null;
+  const groups = xml.match(
+    /<key>com\.apple\.security\.application-groups<\/key>\s*<array>([\s\S]*?)<\/array>/
+  );
+  return {
+    name,
+    uuid,
+    path: file,
+    teamId: team[1],
+    appId,
+    // App Store profiles have no ProvisionedDevices key; Development and Ad
+    // Hoc both list device UDIDs.
+    appStore: !/<key>ProvisionedDevices<\/key>/.test(xml),
+    appGroups: groups
+      ? [...groups[1].matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1])
+      : [],
+    created: date("CreationDate"),
+    expires: date("ExpirationDate"),
+  };
+}
+
+function readInstalledProfiles() {
+  const profiles = [];
   for (const dir of PROFILE_DIRS) {
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir)) {
@@ -121,29 +151,26 @@ function findAppStoreProfile(teamId, bundleId) {
       const full = path.join(dir, file);
       const r = capture("security", ["cms", "-D", "-i", full]);
       if (r.status !== 0) continue;
-      const xml = r.stdout;
-      const team = xml.match(/<key>TeamIdentifier<\/key>\s*<array>\s*<string>([^<]+)<\/string>/);
-      const appId = xml.match(/<key>application-identifier<\/key>\s*<string>([^<]+)<\/string>/);
-      const name = xml.match(/<key>Name<\/key>\s*<string>([^<]+)<\/string>/);
-      if (!team || !appId || !name) continue;
-      if (team[1] !== teamId) continue;
-      if (appId[1] !== wantedAppId) continue;
-      if (/<key>ProvisionedDevices<\/key>/.test(xml)) continue;
-      const groups = xml.match(
-        /<key>com\.apple\.security\.application-groups<\/key>\s*<array>([\s\S]*?)<\/array>/
-      );
-      const appGroups = groups
-        ? [...groups[1].matchAll(/<string>([^<]+)<\/string>/g)].map((m) => m[1])
-        : [];
-      return {
-        name: name[1],
-        uuid: file.replace(/\.mobileprovision$/, ""),
-        path: full,
-        appGroups,
-      };
+      const profile = parseProfile(r.stdout, full);
+      if (profile) profiles.push(profile);
     }
   }
-  return null;
+  return profiles;
+}
+
+// The App Store profile to sign `bundleId` with: the newest unexpired one that
+// carries the App Group. Regenerating a profile keeps its name and leaves the
+// old file installed, so the old and new one sit side by side; filtering here
+// (not checking whichever turned up first) is what lets the new one win.
+// `candidates` lists every App Store profile for the bundle id, for the error.
+function pickAppStoreProfile(profiles, { teamId, bundleId, appGroup, now }) {
+  const candidates = profiles
+    .filter((p) => p.teamId === teamId && p.appId === `${teamId}.${bundleId}` && p.appStore)
+    .sort((a, b) => (b.created || 0) - (a.created || 0));
+  // A profile without a readable ExpirationDate (NaN) isn't counted as expired.
+  const profile =
+    candidates.find((p) => p.appGroups.includes(appGroup) && !(p.expires <= now)) ?? null;
+  return { profile, candidates };
 }
 
 function ensureXcodeLicenseAccepted() {
@@ -270,7 +297,7 @@ async function loadConfig() {
   return next;
 }
 
-function patchPbxprojSigning(teamId, profileNames) {
+function patchPbxprojSigning(teamId, profileIds) {
   // Expo's prebuild template ships with two signing settings that are wrong for
   // an App Store archive on this machine:
   //   (a) `"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "iPhone Developer"` at project
@@ -285,6 +312,10 @@ function patchPbxprojSigning(teamId, profileNames) {
   // inject explicit manual signing on the Dashboarr target's Release config so
   // there is no negotiation: the resolved identity is pinned to Apple
   // Distribution + the App Store profile we already have installed locally.
+  // Profiles are pinned by UUID (`profileIds`, bundle id → UUID), not name: a
+  // regenerated profile keeps its predecessor's name, so with both installed
+  // the name is ambiguous. Xcode accepts a UUID in PROVISIONING_PROFILE_SPECIFIER
+  // and in exportOptions' provisioningProfiles.
   // Idempotent — a re-run is a no-op once the patch is in place.
   const pbxprojPath = path.join(ROOT, "ios", "Dashboarr.xcodeproj", "project.pbxproj");
   if (!fs.existsSync(pbxprojPath)) {
@@ -331,19 +362,20 @@ function patchPbxprojSigning(teamId, profileNames) {
   const patched = new Set();
   content = content.replace(blockRe, (block, _id, configName) => {
     if (configName !== "Release") return block;
-    const bundleId = Object.keys(profileNames).find((id) => bundleIdRe(id).test(block));
+    const bundleId = Object.keys(profileIds).find((id) => bundleIdRe(id).test(block));
     if (!bundleId) return block;
     patched.add(bundleId);
-    if (block.includes("PROVISIONING_PROFILE_SPECIFIER")) return block;
     const inject =
       `\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";\n` +
       `\t\t\t\t"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "Apple Distribution";\n` +
       `\t\t\t\tCODE_SIGN_STYLE = Manual;\n` +
       `\t\t\t\tDEVELOPMENT_TEAM = ${teamId};\n` +
-      `\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "${profileNames[bundleId]}";\n`;
+      `\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "${profileIds[bundleId]}";\n`;
     // Drop any copy of these keys the generator already wrote (the widget
     // target ships CODE_SIGN_STYLE = Automatic): with a key twice in one
     // block, Xcode keeps the later one and the injected Manual would lose.
+    // This also replaces an earlier run's pin (--skip-prebuild), so the
+    // profile picked this run is the one that signs.
     const cleaned = block.replace(
       /^\t\t\t\t(?:CODE_SIGN_IDENTITY|"CODE_SIGN_IDENTITY\[sdk=iphoneos\*\]"|CODE_SIGN_STYLE|DEVELOPMENT_TEAM|PROVISIONING_PROFILE_SPECIFIER) = [^\n]*;\n/gm,
       ""
@@ -351,7 +383,7 @@ function patchPbxprojSigning(teamId, profileNames) {
     return cleaned.replace(/buildSettings = \{\n/, `buildSettings = {\n${inject}`);
   });
 
-  const missing = Object.keys(profileNames).filter((id) => !patched.has(id));
+  const missing = Object.keys(profileIds).filter((id) => !patched.has(id));
   if (missing.length > 0) {
     die(
       `Pbxproj patch: could not locate the Release config of ${missing.join(", ")} (looking for a block with that PRODUCT_BUNDLE_IDENTIFIER).`,
@@ -363,15 +395,15 @@ function patchPbxprojSigning(teamId, profileNames) {
     return;
   }
   fs.writeFileSync(pbxprojPath, content);
-  for (const [bundleId, profileName] of Object.entries(profileNames)) {
-    log(`Pbxproj: ${bundleId} Release → manual signing, team ${teamId}, profile "${profileName}".`);
+  for (const [bundleId, profileId] of Object.entries(profileIds)) {
+    log(`Pbxproj: ${bundleId} Release → manual signing, team ${teamId}, profile ${profileId}.`);
   }
 }
 
-function writeExportOptions(teamId, profileNames) {
+function writeExportOptions(teamId, profileIds) {
   fs.mkdirSync(BUILD_DIR, { recursive: true });
   // Manual signing for IPA export. The archive was signed with Apple Distribution
-  // pinned to `profileName` via the pbxproj patch; tell exportArchive to use the
+  // pinned to each profile's UUID via the pbxproj patch; tell exportArchive to use the
   // same explicitly, so it doesn't try to negotiate with Apple (it would fail
   // with "No Accounts" when no Apple ID is signed into Xcode).
   const plist = `<?xml version="1.0" encoding="UTF-8"?>
@@ -390,7 +422,7 @@ function writeExportOptions(teamId, profileNames) {
     <string>Apple Distribution</string>
     <key>provisioningProfiles</key>
     <dict>
-${Object.entries(profileNames)
+${Object.entries(profileIds)
   .map(([id, name]) => `        <key>${id}</key>\n        <string>${name}</string>`)
   .join("\n")}
     </dict>
@@ -421,10 +453,16 @@ async function main() {
   // Locate the App Store profile we'll pin manual signing to, per signed
   // target. Doing this up-front (before prebuild) lets us fail fast if one
   // isn't installed or predates the App Group.
-  const profileNames = {};
+  const installed = readInstalledProfiles();
+  const profileIds = {};
   for (const bundleId of SIGNED_BUNDLE_IDS) {
-    const profile = findAppStoreProfile(cfg.teamId, bundleId);
-    if (!profile) {
+    const { profile, candidates } = pickAppStoreProfile(installed, {
+      teamId: cfg.teamId,
+      bundleId,
+      appGroup: APP_GROUP,
+      now: Date.now(),
+    });
+    if (candidates.length === 0) {
       die(
         `No App Store provisioning profile found for ${bundleId} in team ${cfg.teamId}.`,
         "Create one at https://developer.apple.com/account/resources/profiles/list\n" +
@@ -437,14 +475,20 @@ async function main() {
         "  ~/Library/Developer/Xcode/UserData/Provisioning Profiles/"
       );
     }
-    if (!profile.appGroups.includes(APP_GROUP)) {
+    if (!profile) {
+      const found = candidates
+        .map((p) => {
+          const why = p.appGroups.includes(APP_GROUP) ? "expired" : `no ${APP_GROUP}`;
+          return `  "${p.name}" ${p.uuid}: ${why}`;
+        })
+        .join("\n");
       die(
-        `The App Store profile "${profile.name}" for ${bundleId} doesn't include the App Group ${APP_GROUP}.`,
+        `No installed App Store profile for ${bundleId} carries the App Group ${APP_GROUP} and is still valid:\n${found}`,
         `Enable App Groups on the ${bundleId} App ID with ${APP_GROUP}, regenerate the profile,\n` +
         "and download it again (Xcode → Settings → Accounts → Download Manual Profiles)."
       );
     }
-    profileNames[bundleId] = profile.name;
+    profileIds[bundleId] = profile.uuid;
     log(`Profile:   ${bundleId} → ${profile.name} (${profile.uuid})`);
   }
 
@@ -467,7 +511,7 @@ async function main() {
   // signing on this setup picks the wrong identity (Apple Development from a
   // different team than the App Store profile), and pinning manual signing in
   // pbxproj is the only durable fix that survives every `expo prebuild --clean`.
-  patchPbxprojSigning(cfg.teamId, profileNames);
+  patchPbxprojSigning(cfg.teamId, profileIds);
 
   // 2. Archive — Release config, generic iOS device.
   // No code-signing args on the command line: the Dashboarr target's Release
@@ -492,7 +536,7 @@ async function main() {
   // 3. Export IPA from the archive — also manual signing pinned to the same
   // profile so exportArchive doesn't try (and fail) to negotiate with Apple.
   log("\nStep 3/4: export ipa");
-  writeExportOptions(cfg.teamId, profileNames);
+  writeExportOptions(cfg.teamId, profileIds);
   if (fs.existsSync(IPA_DIR)) {
     fs.rmSync(IPA_DIR, { recursive: true, force: true });
   }
@@ -533,7 +577,11 @@ async function main() {
   log("https://appstoreconnect.apple.com/apps");
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+module.exports = { parseProfile, pickAppStoreProfile };

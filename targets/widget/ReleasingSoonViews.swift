@@ -13,45 +13,23 @@ enum ReleasingSoonLayout {
   }
 }
 
-// Everything the views need from one entry.
+// Everything the views need from one entry. What to list or say lives in
+// ReleasingSoonListing.
 struct ReleasingSoonModel {
   let now: Date
-  let items: [ReleasingSoonItem]
-  // Shown instead of rows when there is nothing to list.
-  let message: String?
+  let listing: ReleasingSoonListing
   let scheme: String
   let posters: [String: CGImage]
 
   init(entry: ReleasingSoonEntry) {
     now = entry.date
+    listing = ReleasingSoonListing(snapshot: entry.snapshot, now: entry.date)
+    scheme = entry.snapshot?.scheme ?? "dashboarr"
     posters = entry.posters
-    guard let snapshot = entry.snapshot else {
-      items = []
-      message = "Open Dashboarr to load upcoming releases"
-      scheme = "dashboarr"
-      return
-    }
-    scheme = snapshot.scheme
-    let upcoming = ReleasingSoonDates.upcoming(snapshot.items, now: now)
-    // "error" keeps showing the last agenda the app managed to build, like the
-    // Android widget.
-    if !upcoming.isEmpty && (snapshot.state == "ok" || snapshot.state == "error") {
-      items = upcoming
-      message = nil
-      return
-    }
-    items = []
-    switch snapshot.state {
-    case "not_configured": message = "Add Sonarr or Radarr in Dashboarr to see releases"
-    case "unavailable": message = "Releases unavailable. Add a Remote URL in Dashboarr"
-    case "error": message = "Couldn't refresh. Open Dashboarr to try again"
-    default:
-      // Everything listed has passed since the app last refreshed.
-      message = snapshot.items.isEmpty
-        ? "Nothing releasing in the next \(snapshot.daysAhead) days"
-        : "Open Dashboarr to refresh releases"
-    }
   }
+
+  var items: [ReleasingSoonItem] { listing.items }
+  var message: String? { listing.message }
 
   func link(_ route: String) -> URL? {
     URL(string: "\(scheme)://\(route)")
@@ -59,10 +37,6 @@ struct ReleasingSoonModel {
 
   func label(_ item: ReleasingSoonItem) -> String {
     ReleasingSoonDates.label(item.dateKey, now: now)
-  }
-
-  var todayCount: Int {
-    items.filter { ReleasingSoonDates.daysFrom(now, to: $0.dateKey) == 0 }.count
   }
 }
 
@@ -279,7 +253,7 @@ private struct InlineView: View {
       Label("\(model.label(first)): \(first.title)", systemImage: "calendar")
         .widgetURL(model.link(first.route))
     } else {
-      Label("No upcoming releases", systemImage: "calendar")
+      Label(model.listing.shortMessage ?? "Releasing Soon", systemImage: "calendar")
         .widgetURL(model.link("/calendar"))
     }
   }
@@ -292,12 +266,20 @@ private struct CircularView: View {
   var body: some View {
     ZStack {
       AccessoryWidgetBackground()
-      VStack(spacing: -2) {
-        Text("\(model.todayCount)")
-          .font(.title2.weight(.bold))
+      if let count = model.listing.todayCount {
+        VStack(spacing: -2) {
+          Text("\(count)")
+            .font(.title2.weight(.bold))
+            .widgetAccentable()
+          Text("today")
+            .font(.caption2)
+        }
+      } else {
+        // No count to vouch for: the last fetch failed, or the snapshot is
+        // missing or expired. Tapping opens the app, which refreshes it.
+        Image(systemName: "calendar.badge.exclamationmark")
+          .font(.title3.weight(.semibold))
           .widgetAccentable()
-        Text("today")
-          .font(.caption2)
       }
     }
     .widgetURL(model.link("/calendar"))
