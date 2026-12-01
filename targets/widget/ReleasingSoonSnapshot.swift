@@ -12,6 +12,9 @@ struct ReleasingSoonSnapshot: Decodable {
   // dashboarr / dashboarr-dev, for deep links back into the right install.
   let scheme: String
   let daysAhead: Int
+  // Some instance didn't contribute (failed, or no URL on that network), so the
+  // items are what the others returned. Missing reads as false.
+  let partial: Bool?
   let items: [ReleasingSoonItem]
 }
 
@@ -137,7 +140,7 @@ extension ReleasingSoonSnapshot {
     }
     return ReleasingSoonSnapshot(
       v: 1, state: "ok", generatedAt: today.timeIntervalSince1970 * 1000,
-      scheme: "dashboarr", daysAhead: 7,
+      scheme: "dashboarr", daysAhead: 7, partial: false,
       items: [
         item("p1", "episode", "Severance", "S02E04 · Woe's Hollow", 0),
         item("p2", "movie", "Dune: Part Three", "2026 · Movie", 1),

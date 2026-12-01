@@ -23,6 +23,7 @@ describe("buildIosWidgetSnapshot", () => {
       generatedAt: 1000,
       scheme: "dashboarr",
       daysAhead: 7,
+      partial: false,
       items: [
         {
           id: "ep-inst-1",
@@ -48,5 +49,11 @@ describe("buildIosWidgetSnapshot", () => {
     expect(buildIosWidgetSnapshot({ state: "unavailable", items: [] }, "x", 0).state).toBe(
       "unavailable",
     );
+  });
+
+  it("carries a partial fetch so the widget doesn't vouch for an empty list", () => {
+    expect(
+      buildIosWidgetSnapshot({ state: "empty", items: [], partial: true }, "x", 0).partial,
+    ).toBe(true);
   });
 });

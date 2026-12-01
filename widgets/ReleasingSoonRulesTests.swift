@@ -60,11 +60,12 @@ enum ReleasingSoonRulesTests {
       ReleasingSoonDates.upcoming(preview.items, now: now).count, preview.items.count)
 
     func snapshot(
-      _ state: String = "empty", _ items: [ReleasingSoonItem] = [], generatedDaysAgo days: Int = 0
+      _ state: String = "empty", _ items: [ReleasingSoonItem] = [], generatedDaysAgo days: Int = 0,
+      partial: Bool? = nil
     ) -> ReleasingSoonSnapshot {
       ReleasingSoonSnapshot(
         v: 1, state: state, generatedAt: shifted(-days).timeIntervalSince1970 * 1000,
-        scheme: "dashboarr", daysAhead: 7, items: items)
+        scheme: "dashboarr", daysAhead: 7, partial: partial, items: items)
     }
     check("fresh snapshot covers 7 more days", ReleasingSoonDates.daysLeft(in: snapshot(generatedDaysAgo: 0), now: now), 7)
     check("3-day-old snapshot covers 4", ReleasingSoonDates.daysLeft(in: snapshot(generatedDaysAgo: 3), now: now), 4)
@@ -75,9 +76,11 @@ enum ReleasingSoonRulesTests {
     // What the widget says. "No upcoming releases" and "0 today" only after a
     // successful fetch that still covers today and listed everything it found.
     func listing(
-      _ state: String, _ items: [ReleasingSoonItem] = [], generatedDaysAgo days: Int = 0
+      _ state: String, _ items: [ReleasingSoonItem] = [], generatedDaysAgo days: Int = 0,
+      partial: Bool? = nil
     ) -> ReleasingSoonListing {
-      ReleasingSoonListing(snapshot: snapshot(state, items, generatedDaysAgo: days), now: now)
+      ReleasingSoonListing(
+        snapshot: snapshot(state, items, generatedDaysAgo: days, partial: partial), now: now)
     }
     func expectUnconfirmed(_ name: String, _ l: ReleasingSoonListing, short: String) {
       check("\(name): nothing to list", l.items.count, 0)
@@ -125,6 +128,42 @@ enum ReleasingSoonRulesTests {
     check(
       "error with rows ahead only: no today count",
       listing("error", [item("soon", appKey(1))]).todayCount, nil)
+
+    // Sonarr failed (or had no URL on this network) and Radarr answered: what
+    // came back is shown, but an empty list or a zero proves nothing.
+    expectUnconfirmed(
+      "partial, nothing found", listing("empty", partial: true),
+      short: "Couldn't reach every service")
+    check(
+      "partial, nothing found: message", listing("empty", partial: true).message,
+      "Couldn't reach every service. Open Dashboarr to retry")
+    expectUnconfirmed(
+      "partial, expired", listing("empty", generatedDaysAgo: 8, partial: true),
+      short: "Open Dashboarr to refresh")
+    let partialAhead = listing("ok", [item("soon", appKey(1))], partial: true)
+    check("partial with rows: lists them", partialAhead.items.map(\.id), ["soon"])
+    check("partial with rows: not confirmed", partialAhead.confirmed, false)
+    check("partial with rows ahead only: no today count", partialAhead.todayCount, nil)
+    check(
+      "partial with a row today: counts it",
+      listing("ok", [item("today", appKey(0))], partial: true).todayCount, 1)
+    check("explicitly complete empty: confirmed", listing("empty", partial: false).confirmed, true)
+
+    // The app's JSON (widgets/ios-widget-snapshot.ts). One written without
+    // `partial` still decodes, and reads as complete.
+    func decode(_ json: String) -> ReleasingSoonSnapshot? {
+      try? JSONDecoder().decode(ReleasingSoonSnapshot.self, from: Data(json.utf8))
+    }
+    let ms = Int(now.timeIntervalSince1970 * 1000)
+    let withoutFlag = decode(
+      #"{"v":1,"state":"empty","generatedAt":\#(ms),"scheme":"dashboarr","daysAhead":7,"items":[]}"#)
+    check("snapshot without partial decodes", withoutFlag != nil, true)
+    check(
+      "snapshot without partial is complete",
+      ReleasingSoonListing(snapshot: withoutFlag, now: now).confirmed, true)
+    let withFlag = decode(
+      #"{"v":1,"state":"empty","generatedAt":\#(ms),"scheme":"dashboarr","daysAhead":7,"partial":true,"items":[]}"#)
+    check("partial snapshot decodes as partial", withFlag?.partial, true)
 
     if failures > 0 {
       print("\(failures) failed")

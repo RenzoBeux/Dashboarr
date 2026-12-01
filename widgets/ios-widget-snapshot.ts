@@ -16,6 +16,11 @@ export interface IosWidgetSnapshot {
   generatedAt: number;
   scheme: string;
   daysAhead: number;
+  // Some instance didn't contribute (WidgetViewModel.partial), so the widget
+  // shows the items without vouching for an empty list or a zero. Additive:
+  // a widget that predates it ignores the key, and the Swift side reads a
+  // missing one as false.
+  partial: boolean;
   items: {
     id: string;
     kind: "episode" | "movie";
@@ -40,6 +45,7 @@ export function buildIosWidgetSnapshot(
     generatedAt: now,
     scheme,
     daysAhead: DAYS_AHEAD,
+    partial: vm.partial ?? false,
     items: vm.items.map((item) => ({
       id: item.id,
       kind: item.kind,
