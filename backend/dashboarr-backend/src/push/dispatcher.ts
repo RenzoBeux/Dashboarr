@@ -5,12 +5,13 @@ import {
   claimEventOccurrence,
   deleteState,
   getState,
+  getStateEntry,
   setState,
 } from "../db/repos/seen-state.js";
 import { sendExpoPush } from "./expo.js";
 import { sendApprise } from "./apprise.js";
 import type { ExpoPushMessage } from "./expo.js";
-import type { NotificationSettings, PushEvent } from "../types.js";
+import type { AppriseConfig, NotificationSettings, PushEvent } from "../types.js";
 
 /**
  * Sends still waiting on Expo, by claimed `event:` key. Settled (and removed)
@@ -19,13 +20,27 @@ import type { NotificationSettings, PushEvent } from "../types.js";
 const pendingSends = new Map<string, Promise<void>>();
 
 /**
- * Events whose phone push failed after their Apprise message went out, by
- * `event:` key, with when. The sighting that retries the phone push skips
- * Apprise, so Apprise doesn't get the event twice. In memory, since that
- * retry comes within a poll interval; entries older than an hour are dropped.
+ * Apprise sends of events whose phone push failed, by `event:` key. The
+ * sighting that retries the phone push posts the event to Apprise again only
+ * if this send failed, so Apprise doesn't get it twice. In memory, since that
+ * retry comes within a poll interval; entries older than an hour don't count.
  */
-const appriseSentAt = new Map<string, number>();
-const APPRISE_SENT_TTL_MS = 60 * 60 * 1000;
+interface AppriseSend {
+  /** True once Apprise accepted the message, false when the send failed. */
+  delivered: Promise<boolean>;
+  sentAt: number;
+  /** The grab occurrence it announced, for an event that can recur. */
+  occurrenceAt?: number;
+}
+const appriseSends = new Map<string, AppriseSend>();
+const APPRISE_SEND_TTL_MS = 60 * 60 * 1000;
+
+/**
+ * How long a key an older backend claimed still counts. Those claims only
+ * guard against a sighting right after the upgrade, and some of their keys
+ * (one per movie or episode) also matched later imports.
+ */
+const LEGACY_KEY_WINDOW_MS = 60 * 60 * 1000;
 
 /**
  * Fan a single event out to every paired (non-invalid) device, respecting the
@@ -112,31 +127,65 @@ async function deliver(
   // wrong LAN IP that drops packets, hanging the full 10s timeout) never delays
   // the dispatcher. That matters because every caller awaits dispatchPush — the
   // webhook handlers return their HTTP reply after it, and the poller transition
-  // loop awaits it per item — so blocking here would stall those paths. Errors
-  // are swallowed + logged via .catch (never retried; see the dedupe note above).
+  // loop awaits it per item — so blocking here would stall those paths. A
+  // sighting retrying a failed phone push only posts once the earlier Apprise
+  // send turned out to have failed.
   const apprise = settings.apprise;
-  const appriseOn = !!(apprise?.enabled && apprise.url);
-  const appriseDone = keys.some((key) => appriseSentAt.has(key));
-  if (apprise && appriseOn && !appriseDone) {
-    void sendApprise(apprise, { title: event.title, body: event.body }).catch(
-      (err) => console.warn("[apprise] send failed:", err),
-    );
+  let appriseDelivered: Promise<boolean> | undefined;
+  if (apprise?.enabled && apprise.url) {
+    const earlier = earlierAppriseSend(event, keys);
+    appriseDelivered = earlier
+      ? earlier.delivered.then((ok) => ok || postApprise(apprise, event))
+      : postApprise(apprise, event);
   }
 
   if (phoneMissed) {
     release();
-    if (appriseOn) rememberAppriseSent(keys);
+    if (appriseDelivered) rememberAppriseSend(event, keys, appriseDelivered);
   } else {
-    for (const key of keys) appriseSentAt.delete(key);
+    for (const key of keys) appriseSends.delete(key);
   }
 }
 
-function rememberAppriseSent(keys: readonly string[]): void {
+/** Never rejects: false (and a warning) when Apprise didn't take the message. */
+function postApprise(apprise: AppriseConfig, event: PushEvent): Promise<boolean> {
+  return sendApprise(apprise, { title: event.title, body: event.body }).then(
+    () => true,
+    (err) => {
+      console.warn("[apprise] send failed:", err);
+      return false;
+    },
+  );
+}
+
+/** This event's Apprise send from a sighting whose phone push failed, if any. */
+function earlierAppriseSend(event: PushEvent, keys: readonly string[]): AppriseSend | undefined {
   const now = Date.now();
-  for (const [key, at] of appriseSentAt) {
-    if (now - at > APPRISE_SENT_TTL_MS) appriseSentAt.delete(key);
+  const occurrence = event.dedupeOccurrence;
+  return keys
+    .map((key) => appriseSends.get(key))
+    .find(
+      (send) =>
+        send !== undefined &&
+        now - send.sentAt <= APPRISE_SEND_TTL_MS &&
+        // A re-grab outside the repeat window is a new grab, not a retry.
+        (!occurrence ||
+          (send.occurrenceAt !== undefined &&
+            Math.abs(occurrence.at - send.occurrenceAt) <= occurrence.windowMs)),
+    );
+}
+
+function rememberAppriseSend(
+  event: PushEvent,
+  keys: readonly string[],
+  delivered: Promise<boolean>,
+): void {
+  const now = Date.now();
+  for (const [key, send] of appriseSends) {
+    if (now - send.sentAt > APPRISE_SEND_TTL_MS) appriseSends.delete(key);
   }
-  for (const key of keys) appriseSentAt.set(key, now);
+  const send = { delivered, sentAt: now, occurrenceAt: event.dedupeOccurrence?.at };
+  for (const key of keys) appriseSends.set(key, send);
 }
 
 /** The `event:` keys a dispatch claims: dedupeKey plus its aliases. */
@@ -175,9 +224,14 @@ function claimDedupe(event: PushEvent): (() => void) | null {
     };
   }
 
-  // Keys an older backend claimed the same event under: read, never written.
-  const legacy = event.dedupeLegacyKeys?.some((k) => getState(`event:${k}`) !== null) ?? false;
-  const fresh = claimEventKeys(keys);
-  if (!fresh || legacy) return null;
+  // Keys an older backend claimed the same event under: only read, and only a
+  // recent claim counts.
+  const now = Date.now();
+  const legacy = event.dedupeLegacyKeys?.some((k) => {
+    const entry = getStateEntry(`event:${k}`);
+    return entry !== null && now - entry.updatedAt <= LEGACY_KEY_WINDOW_MS;
+  });
+  if (legacy) return null;
+  if (!claimEventKeys(keys)) return null;
   return () => keys.forEach(deleteState);
 }

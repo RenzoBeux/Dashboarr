@@ -19,8 +19,10 @@ import type { PushEvent } from "../types.js";
  * the same import.
  *
  * Backends up to 1.11.1 claimed the webhook's sighting as
- * `<kind>:webhook:<namespace>:<downloadId>`. It is checked as a legacy key, so
- * an import announced just before an upgrade doesn't push again after it.
+ * `<kind>:webhook:<namespace>:<downloadId>`, or by movie / episode id
+ * (`legacyItemIds`, from the poller) when it had no downloadId. Those are
+ * checked as legacy keys, so an import announced just before an upgrade
+ * doesn't push again after it.
  *
  * `namespace` is the instance id, or "any" when the webhook can't tell which
  * instance sent it (several instances and no `?instance=`); that case can't
@@ -32,6 +34,7 @@ export function importDedupe(
   namespace: string,
   downloadId: string | undefined,
   fileIds: readonly (number | string | undefined)[],
+  legacyItemIds: readonly (number | undefined)[] = [],
 ): Pick<PushEvent, "dedupeKey" | "dedupeAliases" | "dedupeLegacyKeys"> | null {
   const keys = [
     ...(downloadId ? [`${kind}:${namespace}:downloaded:${downloadId}`] : []),
@@ -41,9 +44,13 @@ export function importDedupe(
   ];
   const [dedupeKey, ...dedupeAliases] = keys;
   if (!dedupeKey) return null;
+  const dedupeLegacyKeys = [
+    ...(downloadId ? [downloadId] : []),
+    ...legacyItemIds.filter((id) => id !== undefined),
+  ].map((id) => `${kind}:webhook:${namespace}:${id}`);
   return {
     dedupeKey,
     ...(dedupeAliases.length > 0 ? { dedupeAliases } : {}),
-    ...(downloadId ? { dedupeLegacyKeys: [`${kind}:webhook:${namespace}:${downloadId}`] } : {}),
+    ...(dedupeLegacyKeys.length > 0 ? { dedupeLegacyKeys } : {}),
   };
 }

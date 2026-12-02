@@ -23,6 +23,7 @@ const { DEFAULT_NOTIFICATION_SETTINGS } = await import("../../types.js");
 const { dispatchPush } = await import("../../push/dispatcher.js");
 const { buildRadarrGrabWebhookEvent } = await import("../../push/grab-format.js");
 const { claimEvent } = await import("../../db/repos/seen-state.js");
+const { getDb } = await import("../../db/client.js");
 
 type RadarrRecord = Parameters<typeof diffRadarrHistory>[3][number];
 type SonarrRecord = Parameters<typeof diffSonarrHistory>[3][number];
@@ -45,7 +46,10 @@ for (const [id, kind] of [["rad-1", "radarr"], ["son-1", "sonarr"]] as const) {
 }
 
 let delivered: { title: string; body: string }[] = [];
+// Titles Apprise accepted.
 let apprised: string[] = [];
+let appriseFailures = 0;
+let appriseGate: Promise<void> | null = null;
 let expoDown = false;
 // Outcomes for the next Expo requests, in order; "ok" once it runs out.
 let failures: ("503" | "network")[] = [];
@@ -53,6 +57,13 @@ let held: { started: () => void; gate: Promise<void> } | null = null;
 const APPRISE_URL = "http://apprise.test/notify/dashboarr";
 globalThis.fetch = (async (url: string, init: RequestInit) => {
   if (String(url) === APPRISE_URL) {
+    const gate = appriseGate;
+    appriseGate = null;
+    if (gate) await gate;
+    if (appriseFailures > 0) {
+      appriseFailures--;
+      return new Response("unavailable", { status: 503 });
+    }
     apprised.push((JSON.parse(String(init.body)) as { title: string }).title);
     return new Response("ok", { status: 200 });
   }
@@ -81,9 +92,30 @@ function holdNextSend() {
   return { sent, release };
 }
 
+/** Keeps the next Apprise request open until the returned function runs. */
+function holdNextApprise(): () => void {
+  let open = () => {};
+  appriseGate = new Promise<void>((resolve) => (open = resolve));
+  return open;
+}
+
+/** Lets the Apprise sends the dispatcher doesn't await finish. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+async function withApprise(run: () => Promise<void>) {
+  saveNotificationSettings({ ...SETTINGS, apprise: { enabled: true, url: APPRISE_URL, tags: "" } });
+  try {
+    await run();
+  } finally {
+    saveNotificationSettings({ ...SETTINGS, apprise: { enabled: false, url: "", tags: "" } });
+  }
+}
+
 beforeEach(() => {
   delivered = [];
   apprised = [];
+  appriseFailures = 0;
+  appriseGate = null;
   expoDown = false;
   failures = [];
   held = null;
@@ -134,6 +166,7 @@ const episodeRecord = (downloadId: string | undefined, n: number): SonarrRecord 
   eventType: "downloadFolderImported",
   seriesId: 3,
   series,
+  episodeId: 100 + n,
   episode: { seasonNumber: 2, episodeNumber: n, title: `Episode ${n}` },
   downloadId,
   data: { fileId: String(500 + n) },
@@ -265,20 +298,93 @@ test("an import a 1.11.1 backend announced through its webhook doesn't push agai
   assert.equal(delivered.length, 0);
 });
 
-test("a phone push retried after Expo failed doesn't send Apprise twice", async () => {
-  saveNotificationSettings({ ...SETTINGS, apprise: { enabled: true, url: APPRISE_URL, tags: "" } });
-  try {
+test("a manual import a 1.11.1 webhook announced doesn't push again from the poller after upgrading", async () => {
+  // 1.11.1 keyed a webhook import without a downloadId by movie or episode.
+  claimEvent("event:radarr:webhook:rad-1:11");
+  await pollRadarr({
+    id: nextRecord++,
+    eventType: "downloadFolderImported",
+    movieId: 11,
+    movie: { id: 11, title: "Heat", year: 1995 },
+    data: { fileId: "911" },
+  });
+  // A two-episode file, keyed by its first episode; the poller reads the second first.
+  claimEvent("event:sonarr:webhook:son-1:116");
+  const secondEpisode = { ...episodeRecord(undefined, 17), data: { fileId: "516" } };
+  await pollSonarr(secondEpisode, episodeRecord(undefined, 16));
+  assert.equal(delivered.length, 0);
+});
+
+test("a movie a 1.11.1 webhook announced long ago still pushes when imported again", async () => {
+  claimEvent("event:radarr:webhook:rad-1:12");
+  getDb()
+    .prepare("UPDATE seen_state SET updated_at = ? WHERE key = ?")
+    .run(Date.now() - 24 * 60 * 60 * 1000, "event:radarr:webhook:rad-1:12");
+  await pollRadarr({
+    id: nextRecord++,
+    eventType: "downloadFolderImported",
+    movieId: 12,
+    movie: { id: 12, title: "Alien", year: 1979 },
+    data: { fileId: "912" },
+  });
+  assert.equal(delivered.length, 1);
+});
+
+test("a phone push retried after Expo failed doesn't send Apprise twice", () =>
+  withApprise(async () => {
     expoDown = true;
     await post("sonarr", episodeImport("EP13", 13));
     assert.deepEqual(apprised, ["Episode downloaded"]);
     expoDown = false;
     await pollSonarr(episodeRecord("EP13", 13));
+    await settle();
     assert.equal(delivered.length, 1);
     assert.deepEqual(apprised, ["Episode downloaded"]);
-  } finally {
-    saveNotificationSettings({ ...SETTINGS, apprise: { enabled: false, url: "", tags: "" } });
-  }
-});
+  }));
+
+test("a retried phone push resends Apprise only if its first send failed", () =>
+  withApprise(async () => {
+    expoDown = true;
+    appriseFailures = 1;
+    await post("sonarr", episodeImport("EP14", 14));
+    await settle();
+    expoDown = false;
+    await pollSonarr(episodeRecord("EP14", 14));
+    await settle();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(apprised, ["Episode downloaded"]);
+  }));
+
+test("a retry while the first Apprise send is still open waits for its outcome", () =>
+  withApprise(async () => {
+    for (const fails of [false, true]) {
+      const n = fails ? 19 : 18;
+      apprised = [];
+      appriseFailures = fails ? 1 : 0;
+      const openApprise = holdNextApprise();
+      expoDown = true;
+      await post("sonarr", episodeImport(`EP${n}`, n));
+      expoDown = false;
+      await pollSonarr(episodeRecord(`EP${n}`, n));
+      openApprise();
+      await settle();
+      assert.deepEqual(apprised, ["Episode downloaded"], fails ? "first send failed" : "first send went out");
+    }
+  }));
+
+test("a re-grab of a release whose phone push failed still goes to Apprise", () =>
+  withApprise(async () => {
+    const grab = (at: number) => buildRadarrGrabWebhookEvent({ movie, downloadId: "REGRAB2" }, "rad-1", "", at)!;
+    const firstGrab = Date.now();
+    expoDown = true;
+    await dispatchPush(grab(firstGrab));
+    expoDown = false;
+    // Grabbed again after the 10-minute repeat window: a new grab, not a retry.
+    await dispatchPush(grab(firstGrab + 20 * 60 * 1000));
+    await settle();
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(apprised, ["Movie grabbed", "Movie grabbed"]);
+  }));
 
 test("a webhook import with no downloadId or file id still pushes, under its own key", async () => {
   await post("radarr", { eventType: "Download", movie: { id: 9, title: "Arrival", year: 2016 } });

@@ -557,8 +557,8 @@ export interface PushEvent {
    */
   dedupeAliases?: string[];
   /**
-   * Keys an older backend claimed the same event under. Checked, never
-   * written: if one is set the event was pushed already.
+   * Keys an older backend claimed the same event under. Only read: one
+   * claimed within the last hour means the event was pushed already.
    */
   dedupeLegacyKeys?: string[];
   /**

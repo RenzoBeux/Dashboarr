@@ -427,7 +427,7 @@ export async function diffRadarrHistory(
       title: `${prefix}Movie downloaded`,
       body: radarrDisplayTitle(r),
       data: { type: "radarr", movieId: r.movieId ?? r.movie?.id, instanceId },
-      ...(importDedupe("radarr", instanceId, r.downloadId, [r.data?.fileId]) ?? {
+      ...(importDedupe("radarr", instanceId, r.downloadId, [r.data?.fileId], [r.movieId ?? r.movie?.id]) ?? {
         dedupeKey: `radarr:${instanceId}:history:${r.id}`,
       }),
     });
@@ -493,15 +493,25 @@ export async function diffSonarrHistory(
 
   const prevSet = new Set(prev);
   const prefix = instancePrefix(instanceName, multipleOfKind);
+  // A 1.11.1 webhook keyed an import without a downloadId by its file's first
+  // episode, so each record checks every episode of its file.
+  const fileEpisodes = new Map<string, number[]>();
+  for (const r of imported) {
+    const fileId = r.data?.fileId;
+    if (fileId && r.episodeId !== undefined) {
+      fileEpisodes.set(fileId, [...(fileEpisodes.get(fileId) ?? []), r.episodeId]);
+    }
+  }
 
   for (const r of imported) {
     if (prevSet.has(r.id)) continue;
+    const episodeIds = (r.data?.fileId && fileEpisodes.get(r.data.fileId)) || [r.episodeId];
     await dispatchPush({
       category: "sonarrDownloaded",
       title: `${prefix}Episode downloaded`,
       body: sonarrDisplayTitle(r),
       data: { type: "sonarr", seriesId: r.seriesId ?? r.series?.id, instanceId },
-      ...(importDedupe("sonarr", instanceId, r.downloadId, [r.data?.fileId]) ?? {
+      ...(importDedupe("sonarr", instanceId, r.downloadId, [r.data?.fileId], episodeIds) ?? {
         dedupeKey: `sonarr:${instanceId}:history:${r.id}`,
       }),
     });
