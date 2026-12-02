@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { recordWebhook } from "../../db/repos/events.js";
 import { dispatchPush } from "../../push/dispatcher.js";
 import { buildSonarrGrabWebhookEvent, type WebhookGrabRelease } from "../../push/grab-format.js";
+import { importDedupeKey } from "../../push/import-dedupe.js";
 import {
   checkWebhookSecret,
   resolveWebhookInstance,
@@ -64,7 +65,10 @@ export async function sonarrWebhook(app: FastifyInstance): Promise<void> {
           episodeId: firstEp?.id,
           instanceId: inst?.id,
         },
-        dedupeKey: `sonarr:webhook:${dedupeNs}:${payload.downloadId ?? firstEp?.id ?? payload.series.id}`,
+        // Same key as the history poller, so the two sources push once.
+        dedupeKey: payload.downloadId
+          ? importDedupeKey("sonarr", dedupeNs, payload.downloadId)
+          : `sonarr:webhook:${dedupeNs}:${firstEp?.id ?? payload.series.id}`,
       });
     }
 

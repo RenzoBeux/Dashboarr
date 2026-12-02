@@ -82,7 +82,7 @@ test("a Radarr Grab claims its own key, and the later Download still claims its 
   assert.equal((await post(app, "radarr", radarrGrab("HASH1"))).statusCode, 200);
   assert.equal(claimed("radarr:grabbed:any:HASH1"), true);
   // The grab must not have swallowed the import push for the same downloadId.
-  assert.equal(claimed("radarr:webhook:any:HASH1"), false);
+  assert.equal(claimed("radarr:any:downloaded:HASH1"), false);
 
   const download = {
     eventType: "Download",
@@ -90,7 +90,7 @@ test("a Radarr Grab claims its own key, and the later Download still claims its 
     downloadId: "HASH1",
   };
   assert.equal((await post(app, "radarr", download)).statusCode, 200);
-  assert.equal(claimed("radarr:webhook:any:HASH1"), true);
+  assert.equal(claimed("radarr:any:downloaded:HASH1"), true);
 
   await app.close();
 });
@@ -100,7 +100,7 @@ test("a Sonarr season-pack Grab claims one key for the whole release", async () 
   const app = await buildApp();
   assert.equal((await post(app, "sonarr", sonarrPackGrab("PACK1"))).statusCode, 200);
   assert.equal(claimed("sonarr:grabbed:any:PACK1"), true);
-  assert.equal(claimed("sonarr:webhook:any:PACK1"), false);
+  assert.equal(claimed("sonarr:any:downloaded:PACK1"), false);
   await app.close();
 });
 

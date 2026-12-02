@@ -6,6 +6,7 @@ import {
   buildRadarrHistoryGrabEvents,
   buildSonarrHistoryGrabEvents,
 } from "../push/grab-format.js";
+import { importDedupeKey } from "../push/import-dedupe.js";
 import type { TorrentState, QBTorrent } from "../services/qbittorrent.js";
 import type { TransmissionTorrent } from "../services/transmission.js";
 import type { DelugeTorrent } from "../services/deluge.js";
@@ -427,7 +428,7 @@ export async function diffRadarrHistory(
       body: radarrDisplayTitle(r),
       data: { type: "radarr", movieId: r.movieId ?? r.movie?.id, instanceId },
       dedupeKey: r.downloadId
-        ? `radarr:${instanceId}:downloaded:${r.downloadId}`
+        ? importDedupeKey("radarr", instanceId, r.downloadId)
         : `radarr:${instanceId}:history:${r.id}`,
     });
   }
@@ -501,7 +502,7 @@ export async function diffSonarrHistory(
       body: sonarrDisplayTitle(r),
       data: { type: "sonarr", seriesId: r.seriesId ?? r.series?.id, instanceId },
       dedupeKey: r.downloadId
-        ? `sonarr:${instanceId}:downloaded:${r.downloadId}`
+        ? importDedupeKey("sonarr", instanceId, r.downloadId)
         : `sonarr:${instanceId}:history:${r.id}`,
     });
   }

@@ -452,9 +452,12 @@ trust-score + stream events off) and the per-instance toggles have no effect.
 | **Plex** | ❌ | — | Nothing polled; reserved |
 
 Events are deduped per instance using keys that carry the instance UUID — e.g.
-`event:qbt:<instanceId>:completed:<hash>` for poller-driven pushes and
-`event:radarr:webhook:<instanceId-or-"any">:<downloadId>` for webhook-driven
-ones. Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
+`event:qbt:<instanceId>:completed:<hash>`. Download pushes use
+`event:radarr:<instanceId-or-"any">:downloaded:<downloadId>` (and the `sonarr`
+equivalent) from both the webhook and the poller, so an import seen by both
+pushes once whenever the webhook resolves the instance. Without a downloadId
+each source keeps its own key (`radarr:webhook:<instanceId-or-"any">:<movieId>`,
+`radarr:<instanceId>:history:<recordId>`). Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
 (and the `sonarr` equivalent) from both the webhook and the poller, falling back
 to `movie-<id>:<release title>` / `series-<id>:<release title>` when the
 download client returns no id (Blackhole), so a grab

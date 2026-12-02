@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { recordWebhook } from "../../db/repos/events.js";
 import { dispatchPush } from "../../push/dispatcher.js";
 import { buildRadarrGrabWebhookEvent, type WebhookGrabRelease } from "../../push/grab-format.js";
+import { importDedupeKey } from "../../push/import-dedupe.js";
 import {
   checkWebhookSecret,
   resolveWebhookInstance,
@@ -72,7 +73,10 @@ export async function radarrWebhook(app: FastifyInstance): Promise<void> {
         title: `${prefix}Movie downloaded`,
         body: title,
         data: { type: "radarr", movieId: payload.movie.id, instanceId: inst?.id },
-        dedupeKey: `radarr:webhook:${dedupeNs}:${payload.downloadId ?? payload.movie.id}`,
+        // Same key as the history poller, so the two sources push once.
+        dedupeKey: payload.downloadId
+          ? importDedupeKey("radarr", dedupeNs, payload.downloadId)
+          : `radarr:webhook:${dedupeNs}:${payload.movie.id}`,
       });
     }
 
