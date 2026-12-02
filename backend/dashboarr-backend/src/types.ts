@@ -557,6 +557,11 @@ export interface PushEvent {
    */
   dedupeAliases?: string[];
   /**
+   * Keys an older backend claimed the same event under. Checked, never
+   * written: if one is set the event was pushed already.
+   */
+  dedupeLegacyKeys?: string[];
+  /**
    * Ignore the per-category notification toggle. Used by the "send test push"
    * button so the test works even when the chosen category is disabled.
    * The global `notifications.enabled` master flag is still respected.

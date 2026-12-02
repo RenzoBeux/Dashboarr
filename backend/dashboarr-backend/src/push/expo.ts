@@ -2,6 +2,9 @@ import { markDeviceInvalidByToken } from "../db/repos/devices.js";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
 const MAX_CHUNK = 100;
+// A hung request would stall the webhook reply or the poller tick awaiting it,
+// and every other sighting of the same event waiting on it (see dispatchPush).
+const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface ExpoPushMessage {
   to: string;
@@ -67,6 +70,7 @@ export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<boolean
           "Content-Type": "application/json",
         },
         body: JSON.stringify(batch),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
 
       if (!res.ok) {

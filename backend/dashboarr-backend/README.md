@@ -459,9 +459,11 @@ equivalents) from both the webhook and the poller, so an import seen by both
 pushes once whenever the webhook resolves the instance, even when one side has
 no downloadId (a manual import). With neither id each source keeps its own key
 (`radarr:webhook:<instanceId-or-"any">:<movieId>`,
-`radarr:<instanceId>:history:<recordId>`). When Expo accepts none of a push's
-messages the claim is released, so the other source's later sighting can still
-deliver it. Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
+`radarr:<instanceId>:history:<recordId>`), and a webhook claim made by
+backend 1.11.1 or older (`radarr:webhook:<instanceId-or-"any">:<downloadId>`)
+still counts as sent. When Expo accepts none of a push's messages the claim is
+released, and a sighting that arrives while that send is still in flight waits
+for it, so the other source can still deliver the push. Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
 (and the `sonarr` equivalent) from both the webhook and the poller, falling back
 to `movie-<id>:<release title>` / `series-<id>:<release title>` when the
 download client returns no id (Blackhole), so a grab

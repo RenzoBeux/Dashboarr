@@ -20,6 +20,9 @@ const { upsertServiceInstance } = await import("../../db/repos/service-instance.
 const { createDevice } = await import("../../db/repos/devices.js");
 const { diffRadarrHistory, diffSonarrHistory, diffRadarrGrabs } = await import("../../workers/transitions.js");
 const { DEFAULT_NOTIFICATION_SETTINGS } = await import("../../types.js");
+const { dispatchPush } = await import("../../push/dispatcher.js");
+const { buildRadarrGrabWebhookEvent } = await import("../../push/grab-format.js");
+const { claimEvent } = await import("../../db/repos/seen-state.js");
 
 type RadarrRecord = Parameters<typeof diffRadarrHistory>[3][number];
 type SonarrRecord = Parameters<typeof diffSonarrHistory>[3][number];
@@ -42,17 +45,40 @@ for (const [id, kind] of [["rad-1", "radarr"], ["son-1", "sonarr"]] as const) {
 
 let delivered: { title: string; body: string }[] = [];
 let expoDown = false;
+// Outcomes for the next Expo requests, in order; "ok" once it runs out.
+let failures: ("503" | "network")[] = [];
+let held: { started: () => void; gate: Promise<void> } | null = null;
 globalThis.fetch = (async (url: string, init: RequestInit) => {
   assert.match(String(url), /exp\.host/);
-  if (expoDown) return new Response("unavailable", { status: 503 });
+  const failure = expoDown ? "503" : failures.shift();
+  const hold = held;
+  held = null;
+  if (hold) {
+    hold.started();
+    await hold.gate;
+  }
+  if (failure === "503") return new Response("unavailable", { status: 503 });
+  if (failure === "network") throw new TypeError("fetch failed");
   const messages = JSON.parse(String(init.body)) as { title: string; body: string }[];
   delivered.push(...messages.map(({ title, body }) => ({ title, body })));
   return Response.json({ data: messages.map(() => ({ status: "ok", id: "ticket" })) });
 }) as typeof fetch;
 
+/** Keeps the next Expo request open until `release()`. */
+function holdNextSend() {
+  let started = () => {};
+  let release = () => {};
+  const sent = new Promise<void>((resolve) => (started = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  held = { started, gate };
+  return { sent, release };
+}
+
 beforeEach(() => {
   delivered = [];
   expoDown = false;
+  failures = [];
+  held = null;
 });
 
 const app = Fastify({ logger: false });
@@ -177,6 +203,58 @@ test("a grab the webhook couldn't deliver still arrives through the poller", asy
     { id: nextRecord++, eventType: "grabbed", movieId: 7, movie, downloadId: "GRAB1", date: new Date().toISOString() },
   ]);
   assert.deepEqual(delivered.map((d) => d.title), ["Movie grabbed"]);
+});
+
+test("a webhook send still waiting on Expo when the poller runs: the poller delivers if it fails", async () => {
+  failures = ["503"];
+  const send = holdNextSend();
+  const hook = post("sonarr", episodeImport("EP9", 9));
+  await send.sent;
+  // The poller sees the import while the webhook's request is still open.
+  const poll = pollSonarr(episodeRecord("EP9", 9));
+  send.release();
+  await Promise.all([hook, poll]);
+  assert.equal(delivered.length, 1);
+});
+
+test("the next file of a season pack waits for the previous file's send", async () => {
+  failures = ["network"];
+  const send = holdNextSend();
+  const first = post("sonarr", episodeImport("PACK2", 10));
+  await send.sent;
+  const second = post("sonarr", episodeImport("PACK2", 11));
+  // Let the second request reach the dispatcher before the first send ends.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  send.release();
+  await Promise.all([first, second]);
+  assert.equal(delivered.length, 1);
+  // Delivered by the second file, so the poller stays quiet.
+  await pollSonarr(episodeRecord("PACK2", 11), episodeRecord("PACK2", 10));
+  assert.equal(delivered.length, 1);
+});
+
+test("a failed older grab send doesn't undo a newer grab of the same release", async () => {
+  const grab = (at: number) => buildRadarrGrabWebhookEvent({ movie, downloadId: "REGRAB" }, "rad-1", "", at)!;
+  const firstGrab = Date.parse("2026-11-01T10:00:00Z");
+  const regrab = firstGrab + 24 * 60 * 60 * 1000;
+  failures = ["503"];
+  const send = holdNextSend();
+  const older = dispatchPush(grab(firstGrab));
+  await send.sent;
+  const newer = dispatchPush(grab(regrab));
+  send.release();
+  await Promise.all([older, newer]);
+  assert.equal(delivered.length, 1);
+  // The re-grab seen again (the poller's sighting): already delivered.
+  await dispatchPush(grab(regrab));
+  assert.equal(delivered.length, 1);
+});
+
+test("an import a 1.11.1 backend announced through its webhook doesn't push again after upgrading", async () => {
+  claimEvent("event:sonarr:webhook:son-1:OLDHOOK");
+  await post("sonarr", episodeImport("OLDHOOK", 12));
+  await pollSonarr(episodeRecord("OLDHOOK", 12));
+  assert.equal(delivered.length, 0);
 });
 
 test("a webhook import with no downloadId or file id still pushes, under its own key", async () => {

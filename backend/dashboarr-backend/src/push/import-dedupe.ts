@@ -18,6 +18,10 @@ import type { PushEvent } from "../types.js";
  * The dispatcher claims every key, and a sighting under any of them counts as
  * the same import.
  *
+ * Backends up to 1.11.1 claimed the webhook's sighting as
+ * `<kind>:webhook:<namespace>:<downloadId>`. It is checked as a legacy key, so
+ * an import announced just before an upgrade doesn't push again after it.
+ *
  * `namespace` is the instance id, or "any" when the webhook can't tell which
  * instance sent it (several instances and no `?instance=`); that case can't
  * match the poller and may still push twice. Null when the import has neither
@@ -28,7 +32,7 @@ export function importDedupe(
   namespace: string,
   downloadId: string | undefined,
   fileIds: readonly (number | string | undefined)[],
-): Pick<PushEvent, "dedupeKey" | "dedupeAliases"> | null {
+): Pick<PushEvent, "dedupeKey" | "dedupeAliases" | "dedupeLegacyKeys"> | null {
   const keys = [
     ...(downloadId ? [`${kind}:${namespace}:downloaded:${downloadId}`] : []),
     ...[...new Set(fileIds.filter((id) => id !== undefined && id !== "").map(String))].map(
@@ -37,5 +41,9 @@ export function importDedupe(
   ];
   const [dedupeKey, ...dedupeAliases] = keys;
   if (!dedupeKey) return null;
-  return dedupeAliases.length > 0 ? { dedupeKey, dedupeAliases } : { dedupeKey };
+  return {
+    dedupeKey,
+    ...(dedupeAliases.length > 0 ? { dedupeAliases } : {}),
+    ...(downloadId ? { dedupeLegacyKeys: [`${kind}:webhook:${namespace}:${downloadId}`] } : {}),
+  };
 }

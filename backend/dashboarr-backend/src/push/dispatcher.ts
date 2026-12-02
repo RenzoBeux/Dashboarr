@@ -10,7 +10,13 @@ import {
 import { sendExpoPush } from "./expo.js";
 import { sendApprise } from "./apprise.js";
 import type { ExpoPushMessage } from "./expo.js";
-import type { PushEvent } from "../types.js";
+import type { NotificationSettings, PushEvent } from "../types.js";
+
+/**
+ * Sends still waiting on Expo, by claimed `event:` key. Settled (and removed)
+ * once that send has delivered or given its claim back.
+ */
+const pendingSends = new Map<string, Promise<void>>();
 
 /**
  * Fan a single event out to every paired (non-invalid) device, respecting the
@@ -39,9 +45,34 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
     }
   }
 
+  // Another sighting of this event (the other source of a webhook + poller
+  // pair, the previous file of a season pack) may still be waiting on Expo.
+  // Wait for it instead of trusting its claim: if that send fails it gives the
+  // claim back, and this sighting delivers the push.
+  const keys = dedupeKeys(event);
+  for (let p = pendingSend(keys); p; p = pendingSend(keys)) await p;
+
   const release = claimDedupe(event);
   if (release === null) return;
 
+  let settle = () => {};
+  const pending = new Promise<void>((resolve) => (settle = resolve));
+  for (const key of keys) pendingSends.set(key, pending);
+  try {
+    await deliver(event, settings, release);
+  } finally {
+    for (const key of keys) {
+      if (pendingSends.get(key) === pending) pendingSends.delete(key);
+    }
+    settle();
+  }
+}
+
+async function deliver(
+  event: PushEvent,
+  settings: NotificationSettings,
+  release: () => void,
+): Promise<void> {
   // Expo push sink — fan out to every paired device, if any. Skipped (but the
   // Apprise sink below still runs) when no device is paired.
   const devices = listActiveDevices();
@@ -58,9 +89,9 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
       channelId: "dashboarr-default",
       priority: "high",
     }));
-    // Nothing reached a phone (Expo down, a network error): give the claim
-    // back, so the event's next sighting, often the other source of a
-    // webhook + poller pair, can still deliver it. Apprise may then see it
+    // Nothing reached a phone (Expo down, a network error, a timeout): give
+    // the claim back, so the event's next sighting, often the other source of
+    // a webhook + poller pair, can still deliver it. Apprise may then see it
     // twice, which beats the phone never getting it.
     if (!(await sendExpoPush(messages))) release();
   }
@@ -80,6 +111,20 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
   }
 }
 
+/** The `event:` keys a dispatch claims: dedupeKey plus its aliases. */
+function dedupeKeys(event: PushEvent): string[] {
+  if (!event.dedupeKey) return [];
+  return [event.dedupeKey, ...(event.dedupeAliases ?? [])].map((k) => `event:${k}`);
+}
+
+function pendingSend(keys: readonly string[]): Promise<void> | undefined {
+  for (const key of keys) {
+    const pending = pendingSends.get(key);
+    if (pending) return pending;
+  }
+  return undefined;
+}
+
 /**
  * Claims the event's dedupe keys. Null when it was pushed already; otherwise a
  * function that undoes the claim. Everything here is synchronous, so no other
@@ -87,16 +132,24 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
  */
 function claimDedupe(event: PushEvent): (() => void) | null {
   if (!event.dedupeKey) return () => {};
-  const key = `event:${event.dedupeKey}`;
+  const keys = dedupeKeys(event);
 
   const occurrence = event.dedupeOccurrence;
   if (occurrence) {
+    const key = keys[0]!;
     const previous = getState<number>(key);
     if (!claimEventOccurrence(key, occurrence.at, occurrence.windowMs)) return null;
-    return () => (previous === null ? deleteState(key) : setState(key, previous));
+    // Only undo our own claim, never a later occurrence's.
+    return () => {
+      if (getState<number>(key) !== occurrence.at) return;
+      if (previous === null) deleteState(key);
+      else setState(key, previous);
+    };
   }
 
-  const keys = [key, ...(event.dedupeAliases ?? []).map((k) => `event:${k}`)];
-  if (!claimEventKeys(keys)) return null;
+  // Keys an older backend claimed the same event under: read, never written.
+  const legacy = event.dedupeLegacyKeys?.some((k) => getState(`event:${k}`) !== null) ?? false;
+  const fresh = claimEventKeys(keys);
+  if (!fresh || legacy) return null;
   return () => keys.forEach(deleteState);
 }
