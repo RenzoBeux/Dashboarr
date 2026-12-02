@@ -1,6 +1,12 @@
 import { listActiveDevices } from "../db/repos/devices.js";
 import { loadNotificationSettings } from "../db/repos/config.js";
-import { claimEvent, claimEventOccurrence } from "../db/repos/seen-state.js";
+import {
+  claimEventKeys,
+  claimEventOccurrence,
+  deleteState,
+  getState,
+  setState,
+} from "../db/repos/seen-state.js";
 import { sendExpoPush } from "./expo.js";
 import { sendApprise } from "./apprise.js";
 import type { ExpoPushMessage } from "./expo.js";
@@ -33,14 +39,8 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
     }
   }
 
-  if (event.dedupeKey) {
-    const key = `event:${event.dedupeKey}`;
-    const occurrence = event.dedupeOccurrence;
-    const isFirst = occurrence
-      ? claimEventOccurrence(key, occurrence.at, occurrence.windowMs)
-      : claimEvent(key);
-    if (!isFirst) return;
-  }
+  const release = claimDedupe(event);
+  if (release === null) return;
 
   // Expo push sink — fan out to every paired device, if any. Skipped (but the
   // Apprise sink below still runs) when no device is paired.
@@ -58,7 +58,11 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
       channelId: "dashboarr-default",
       priority: "high",
     }));
-    await sendExpoPush(messages);
+    // Nothing reached a phone (Expo down, a network error): give the claim
+    // back, so the event's next sighting, often the other source of a
+    // webhook + poller pair, can still deliver it. Apprise may then see it
+    // twice, which beats the phone never getting it.
+    if (!(await sendExpoPush(messages))) release();
   }
 
   // Apprise sink (issue #220) — independent of Expo. Truly fire-and-forget: we
@@ -74,4 +78,25 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
       (err) => console.warn("[apprise] send failed:", err),
     );
   }
+}
+
+/**
+ * Claims the event's dedupe keys. Null when it was pushed already; otherwise a
+ * function that undoes the claim. Everything here is synchronous, so no other
+ * dispatch can interleave between reading and claiming.
+ */
+function claimDedupe(event: PushEvent): (() => void) | null {
+  if (!event.dedupeKey) return () => {};
+  const key = `event:${event.dedupeKey}`;
+
+  const occurrence = event.dedupeOccurrence;
+  if (occurrence) {
+    const previous = getState<number>(key);
+    if (!claimEventOccurrence(key, occurrence.at, occurrence.windowMs)) return null;
+    return () => (previous === null ? deleteState(key) : setState(key, previous));
+  }
+
+  const keys = [key, ...(event.dedupeAliases ?? []).map((k) => `event:${k}`)];
+  if (!claimEventKeys(keys)) return null;
+  return () => keys.forEach(deleteState);
 }

@@ -46,9 +46,13 @@ function chunk<T>(arr: T[], size: number): T[][] {
  *
  * DO NOT add an access-token header here. Every user runs their own backend;
  * they don't have Renzo's Expo credentials, and they don't need them.
+ *
+ * Resolves true when Expo accepted at least one message (an "ok" ticket), so
+ * the dispatcher can tell a push that went out from one that never left.
  */
-export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
-  if (messages.length === 0) return;
+export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<boolean> {
+  if (messages.length === 0) return false;
+  let accepted = false;
 
   for (const batch of chunk(messages, MAX_CHUNK)) {
     try {
@@ -81,6 +85,7 @@ export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
 
       const tickets = json.data ?? [];
       tickets.forEach((ticket, idx) => {
+        if (ticket.status === "ok") accepted = true;
         if (ticket.status === "error") {
           const target = batch[idx];
           const reason = ticket.details?.error ?? ticket.message ?? "unknown";
@@ -94,4 +99,5 @@ export async function sendExpoPush(messages: ExpoPushMessage[]): Promise<void> {
       console.warn("[expo-push] send failed:", err);
     }
   }
+  return accepted;
 }

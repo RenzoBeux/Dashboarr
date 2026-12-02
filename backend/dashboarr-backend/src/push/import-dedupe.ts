@@ -1,23 +1,41 @@
+import type { PushEvent } from "../types.js";
+
 /**
- * Dedupe key for a "Movie downloaded" / "Episode downloaded" push, shared by
+ * Dedupe keys for a "Movie downloaded" / "Episode downloaded" push, shared by
  * the Radarr/Sonarr Download webhook and the history poller's
- * "downloadFolderImported" records (#464). Upstream fills both from the same
- * import event's DownloadId, so a user with the webhook's On File Import
- * ticked and the poller running gets one push instead of two. The same key
- * also collapses a Sonarr season pack, which imports (and fires the webhook)
- * once per file under one downloadId.
+ * "downloadFolderImported" records (#464), so a user with the webhook's On
+ * File Import ticked and the poller running gets one push instead of two.
  *
- * It is the poller's original key, so imports announced before the webhook
- * started using it stay claimed. `namespace` is the instance id, or "any" when
- * the webhook can't tell which instance sent it (several instances and no
- * `?instance=`); that case can't match the poller and may still push twice.
- * Without a downloadId the two sources share no identity, so each keeps its
- * own fallback key.
+ * An import is known by two ids, and upstream fills each from the same import
+ * event in both sources:
+ * - its downloadId. One per release, so a Sonarr season pack, which imports
+ *   (and fires the webhook) once per file, still pushes once. The key is the
+ *   poller's original one, so imports announced before stay claimed.
+ * - its imported file id (`episodeFile.id` / `movieFile.id` on the webhook,
+ *   `data.fileId` on the history record). It matches the two sources when one
+ *   of them has no downloadId: a manual import's webhook carries none, while
+ *   its history record may get one from the grab.
+ * The dispatcher claims every key, and a sighting under any of them counts as
+ * the same import.
+ *
+ * `namespace` is the instance id, or "any" when the webhook can't tell which
+ * instance sent it (several instances and no `?instance=`); that case can't
+ * match the poller and may still push twice. Null when the import has neither
+ * id, and the caller keeps its own fallback key.
  */
-export function importDedupeKey(
+export function importDedupe(
   kind: "radarr" | "sonarr",
   namespace: string,
-  downloadId: string,
-): string {
-  return `${kind}:${namespace}:downloaded:${downloadId}`;
+  downloadId: string | undefined,
+  fileIds: readonly (number | string | undefined)[],
+): Pick<PushEvent, "dedupeKey" | "dedupeAliases"> | null {
+  const keys = [
+    ...(downloadId ? [`${kind}:${namespace}:downloaded:${downloadId}`] : []),
+    ...[...new Set(fileIds.filter((id) => id !== undefined && id !== "").map(String))].map(
+      (id) => `${kind}:${namespace}:file:${id}`,
+    ),
+  ];
+  const [dedupeKey, ...dedupeAliases] = keys;
+  if (!dedupeKey) return null;
+  return dedupeAliases.length > 0 ? { dedupeKey, dedupeAliases } : { dedupeKey };
 }

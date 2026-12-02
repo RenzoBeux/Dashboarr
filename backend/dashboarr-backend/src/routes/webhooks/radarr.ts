@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { recordWebhook } from "../../db/repos/events.js";
 import { dispatchPush } from "../../push/dispatcher.js";
 import { buildRadarrGrabWebhookEvent, type WebhookGrabRelease } from "../../push/grab-format.js";
-import { importDedupeKey } from "../../push/import-dedupe.js";
+import { importDedupe } from "../../push/import-dedupe.js";
 import {
   checkWebhookSecret,
   resolveWebhookInstance,
@@ -28,7 +28,7 @@ import {
 interface RadarrWebhookPayload {
   eventType?: string;
   movie?: { id?: number; title?: string; year?: number };
-  movieFile?: { quality?: { quality?: { name?: string } } };
+  movieFile?: { id?: number; quality?: { quality?: { name?: string } } };
   // Grab only: the release sent to the download client.
   release?: WebhookGrabRelease;
   downloadId?: string;
@@ -73,10 +73,10 @@ export async function radarrWebhook(app: FastifyInstance): Promise<void> {
         title: `${prefix}Movie downloaded`,
         body: title,
         data: { type: "radarr", movieId: payload.movie.id, instanceId: inst?.id },
-        // Same key as the history poller, so the two sources push once.
-        dedupeKey: payload.downloadId
-          ? importDedupeKey("radarr", dedupeNs, payload.downloadId)
-          : `radarr:webhook:${dedupeNs}:${payload.movie.id}`,
+        // Same keys as the history poller, so the two sources push once.
+        ...(importDedupe("radarr", dedupeNs, payload.downloadId, [payload.movieFile?.id]) ?? {
+          dedupeKey: `radarr:webhook:${dedupeNs}:${payload.movie.id}`,
+        }),
       });
     }
 
