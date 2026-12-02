@@ -27,7 +27,8 @@ const { claimEvent } = await import("../../db/repos/seen-state.js");
 type RadarrRecord = Parameters<typeof diffRadarrHistory>[3][number];
 type SonarrRecord = Parameters<typeof diffSonarrHistory>[3][number];
 
-saveNotificationSettings({ ...DEFAULT_NOTIFICATION_SETTINGS, radarrGrabbed: true });
+const SETTINGS = { ...DEFAULT_NOTIFICATION_SETTINGS, radarrGrabbed: true };
+saveNotificationSettings(SETTINGS);
 createDevice({ expoPushToken: "ExponentPushToken[test]", platform: "android" });
 // One instance of each kind, so the webhook resolves it without ?instance=.
 for (const [id, kind] of [["rad-1", "radarr"], ["son-1", "sonarr"]] as const) {
@@ -44,11 +45,17 @@ for (const [id, kind] of [["rad-1", "radarr"], ["son-1", "sonarr"]] as const) {
 }
 
 let delivered: { title: string; body: string }[] = [];
+let apprised: string[] = [];
 let expoDown = false;
 // Outcomes for the next Expo requests, in order; "ok" once it runs out.
 let failures: ("503" | "network")[] = [];
 let held: { started: () => void; gate: Promise<void> } | null = null;
+const APPRISE_URL = "http://apprise.test/notify/dashboarr";
 globalThis.fetch = (async (url: string, init: RequestInit) => {
+  if (String(url) === APPRISE_URL) {
+    apprised.push((JSON.parse(String(init.body)) as { title: string }).title);
+    return new Response("ok", { status: 200 });
+  }
   assert.match(String(url), /exp\.host/);
   const failure = expoDown ? "503" : failures.shift();
   const hold = held;
@@ -76,6 +83,7 @@ function holdNextSend() {
 
 beforeEach(() => {
   delivered = [];
+  apprised = [];
   expoDown = false;
   failures = [];
   held = null;
@@ -255,6 +263,21 @@ test("an import a 1.11.1 backend announced through its webhook doesn't push agai
   await post("sonarr", episodeImport("OLDHOOK", 12));
   await pollSonarr(episodeRecord("OLDHOOK", 12));
   assert.equal(delivered.length, 0);
+});
+
+test("a phone push retried after Expo failed doesn't send Apprise twice", async () => {
+  saveNotificationSettings({ ...SETTINGS, apprise: { enabled: true, url: APPRISE_URL, tags: "" } });
+  try {
+    expoDown = true;
+    await post("sonarr", episodeImport("EP13", 13));
+    assert.deepEqual(apprised, ["Episode downloaded"]);
+    expoDown = false;
+    await pollSonarr(episodeRecord("EP13", 13));
+    assert.equal(delivered.length, 1);
+    assert.deepEqual(apprised, ["Episode downloaded"]);
+  } finally {
+    saveNotificationSettings({ ...SETTINGS, apprise: { enabled: false, url: "", tags: "" } });
+  }
 });
 
 test("a webhook import with no downloadId or file id still pushes, under its own key", async () => {

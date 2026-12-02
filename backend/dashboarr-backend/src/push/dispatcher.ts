@@ -19,6 +19,15 @@ import type { NotificationSettings, PushEvent } from "../types.js";
 const pendingSends = new Map<string, Promise<void>>();
 
 /**
+ * Events whose phone push failed after their Apprise message went out, by
+ * `event:` key, with when. The sighting that retries the phone push skips
+ * Apprise, so Apprise doesn't get the event twice. In memory, since that
+ * retry comes within a poll interval; entries older than an hour are dropped.
+ */
+const appriseSentAt = new Map<string, number>();
+const APPRISE_SENT_TTL_MS = 60 * 60 * 1000;
+
+/**
  * Fan a single event out to every paired (non-invalid) device, respecting the
  * user's per-category notification toggles AND any per-instance overrides
  * (v21+). Dedupe via `dedupeKey` when set.
@@ -59,7 +68,7 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
   const pending = new Promise<void>((resolve) => (settle = resolve));
   for (const key of keys) pendingSends.set(key, pending);
   try {
-    await deliver(event, settings, release);
+    await deliver(event, settings, keys, release);
   } finally {
     for (const key of keys) {
       if (pendingSends.get(key) === pending) pendingSends.delete(key);
@@ -71,8 +80,11 @@ export async function dispatchPush(event: PushEvent): Promise<void> {
 async function deliver(
   event: PushEvent,
   settings: NotificationSettings,
+  keys: readonly string[],
   release: () => void,
 ): Promise<void> {
+  let phoneMissed = false;
+
   // Expo push sink — fan out to every paired device, if any. Skipped (but the
   // Apprise sink below still runs) when no device is paired.
   const devices = listActiveDevices();
@@ -89,11 +101,10 @@ async function deliver(
       channelId: "dashboarr-default",
       priority: "high",
     }));
-    // Nothing reached a phone (Expo down, a network error, a timeout): give
-    // the claim back, so the event's next sighting, often the other source of
-    // a webhook + poller pair, can still deliver it. Apprise may then see it
-    // twice, which beats the phone never getting it.
-    if (!(await sendExpoPush(messages))) release();
+    // Nothing reached a phone (Expo down, a network error, a timeout): the
+    // claim is given back below, so the event's next sighting, often the other
+    // source of a webhook + poller pair, can still deliver it.
+    phoneMissed = !(await sendExpoPush(messages));
   }
 
   // Apprise sink (issue #220) — independent of Expo. Truly fire-and-forget: we
@@ -104,11 +115,28 @@ async function deliver(
   // loop awaits it per item — so blocking here would stall those paths. Errors
   // are swallowed + logged via .catch (never retried; see the dedupe note above).
   const apprise = settings.apprise;
-  if (apprise?.enabled && apprise.url) {
+  const appriseOn = !!(apprise?.enabled && apprise.url);
+  const appriseDone = keys.some((key) => appriseSentAt.has(key));
+  if (apprise && appriseOn && !appriseDone) {
     void sendApprise(apprise, { title: event.title, body: event.body }).catch(
       (err) => console.warn("[apprise] send failed:", err),
     );
   }
+
+  if (phoneMissed) {
+    release();
+    if (appriseOn) rememberAppriseSent(keys);
+  } else {
+    for (const key of keys) appriseSentAt.delete(key);
+  }
+}
+
+function rememberAppriseSent(keys: readonly string[]): void {
+  const now = Date.now();
+  for (const [key, at] of appriseSentAt) {
+    if (now - at > APPRISE_SENT_TTL_MS) appriseSentAt.delete(key);
+  }
+  for (const key of keys) appriseSentAt.set(key, now);
 }
 
 /** The `event:` keys a dispatch claims: dedupeKey plus its aliases. */
