@@ -70,7 +70,7 @@
     "nativewind": "^4.1.0",
     "react": "19.1.0",
     "react-native": "0.81.5",
-    "react-native-android-widget": "^0.20.3",
+    "react-native-android-widget": "^0.26.0",
     "react-native-gesture-handler": "~2.28.0",
     "react-native-keyboard-controller": "^1.21.7",
     "react-native-reanimated": "~4.1.1",
