@@ -28,6 +28,7 @@ export const SERVICE_IDS = [
   "cleanuparr",
   "pihole",
   "maintainerr",
+  "profilarr",
   "adguard",
   "beszel",
 ] as const;
@@ -254,6 +255,12 @@ export const SERVICE_DEFAULTS: Record<
     defaultPort: 80,
     apiBasePath: "/api",
     pingPath: "/info/login",
+  },
+  profilarr: {
+    name: "Profilarr",
+    defaultPort: 6868,
+    apiBasePath: "/api/v1",
+    pingPath: "/status",
   },
   // apiBasePath is "" because Maintainerr's liveness ping and every data path
   // are root-mounted under their own /api prefix (the Cleanuparr pattern). The

@@ -2572,6 +2572,28 @@ async function runConnectionProbe(
       }
     }
 
+    case "profilarr": {
+      const headers = makeHeaders({ Accept: "application/json" });
+      if (apiKey) headers.set("X-Api-Key", apiKey);
+      const res = await fetch(buildUrl(baseUrl, defaults.apiBasePath, defaults.pingPath), {
+        method: "GET",
+        headers,
+        signal,
+      });
+      const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
+      if (contentType.includes("text/html")) {
+        return { kind: "unreachable", message: "The proxy returned a web page instead of Profilarr's API. Check the URL and custom headers." };
+      }
+      if (res.status === 401) return { kind: "auth_failed", message: "Profilarr rejected the API key" };
+      if (res.status === 403) return { kind: "auth_failed", message: "The Profilarr API key needs System read access" };
+      if (res.status === 404) return { kind: "unreachable", message: "The Profilarr v2 API was not found. Use the service's base URL." };
+      if (res.ok && contentType.includes("application/json")) {
+        const status = await res.json().catch(() => null);
+        if (Array.isArray(status?.databases) && Array.isArray(status?.arrs)) return { kind: "ok" };
+      }
+      return { kind: "unreachable", message: `Unexpected response from Profilarr (HTTP ${res.status})` };
+    }
+
     case "maintainerr": {
       // Maintainerr's own API is unauthenticated, so /api/health/live answers
       // 200 on any reachable instance. A 401/403 therefore comes from a reverse

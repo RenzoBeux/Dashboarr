@@ -238,7 +238,7 @@ describe("filterCatalog", () => {
   });
 
   it("is case insensitive and matches on display name", () => {
-    expect(filterCatalog("RaDaRr")).toEqual(["radarr"]);
+    expect(filterCatalog("RaDaRr")).toEqual(["radarr", "profilarr"]);
   });
 
   it("returns nothing for a query that matches no service", () => {
