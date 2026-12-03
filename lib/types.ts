@@ -3988,7 +3988,7 @@ export type TdarrQueueToggleKey =
   | "prioritiseLibraries" | "prioritiseTranscodes" | "prioritiseHealthChecks";
 
 // --- Maintainerr Types ---
-// Maintainerr (github.com/jorenn92/Maintainerr) curates Plex libraries: rules
+// Maintainerr (github.com/Maintainerr/Maintainerr) curates Plex libraries: rules
 // build collections of media, and each collection deletes its members
 // `deleteAfterDays` after they were added. Its own API is unauthenticated (it
 // expects reverse-proxy protection), so Dashboarr models it as userPass +
