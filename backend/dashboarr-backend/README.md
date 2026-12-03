@@ -452,9 +452,21 @@ trust-score + stream events off) and the per-instance toggles have no effect.
 | **Plex** | ❌ | — | Nothing polled; reserved |
 
 Events are deduped per instance using keys that carry the instance UUID — e.g.
-`event:qbt:<instanceId>:completed:<hash>` for poller-driven pushes and
-`event:radarr:webhook:<instanceId-or-"any">:<downloadId>` for webhook-driven
-ones. Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
+`event:qbt:<instanceId>:completed:<hash>`. Download pushes claim
+`event:radarr:<instanceId-or-"any">:downloaded:<downloadId>` plus
+`event:radarr:<instanceId-or-"any">:file:<fileId>` (and the `sonarr`
+equivalents) from both the webhook and the poller, so an import seen by both
+pushes once whenever the webhook resolves the instance, even when one side has
+no downloadId (a manual import). With neither id each source keeps its own key
+(`radarr:webhook:<instanceId-or-"any">:<movieId>`,
+`radarr:<instanceId>:history:<recordId>`). A webhook claim made by backend
+1.11.1 or older (`radarr:webhook:<instanceId-or-"any">:<downloadId>`, or
+`:<movieId>` / `:<episodeId>` for an import without a downloadId) still counts
+as sent for an hour, which covers a poll right after upgrading. When Expo
+accepts none of a push's messages the claim is released, and a sighting that
+arrives while that send is still in flight waits for it, so the other source
+can still deliver the push; that retry posts to Apprise only if the first
+Apprise send failed. Grab pushes use `event:radarr:grabbed:<instanceId-or-"any">:<downloadId>`
 (and the `sonarr` equivalent) from both the webhook and the poller, falling back
 to `movie-<id>:<release title>` / `series-<id>:<release title>` when the
 download client returns no id (Blackhole), so a grab

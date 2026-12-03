@@ -71,6 +71,23 @@ export function claimEvent(key: string): boolean {
 }
 
 /**
+ * Claim for an event known by several keys (#464: an import is known by its
+ * downloadId and by its imported file ids, and either source may lack one).
+ * Claims every key, and is true only when none was claimed before, so a later
+ * sighting through any one of them counts as the same event.
+ */
+export function claimEventKeys(keys: readonly string[]): boolean {
+  const db = getDb();
+  return db.transaction(() => {
+    let fresh = true;
+    for (const key of keys) {
+      if (!claimEvent(key)) fresh = false;
+    }
+    return fresh;
+  })();
+}
+
+/**
  * Claim for an event that can recur under the same key (#464: the same
  * torrent grabbed again after a delete). The row holds the occurrence time
  * last claimed; another occurrence within `windowMs` of it is the same event

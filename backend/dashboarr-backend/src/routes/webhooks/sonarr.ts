@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { recordWebhook } from "../../db/repos/events.js";
 import { dispatchPush } from "../../push/dispatcher.js";
 import { buildSonarrGrabWebhookEvent, type WebhookGrabRelease } from "../../push/grab-format.js";
+import { importDedupe } from "../../push/import-dedupe.js";
 import {
   checkWebhookSecret,
   resolveWebhookInstance,
@@ -10,10 +11,14 @@ import {
 
 // Same eventType handling as the Radarr route: `Download`, `Grab` (#464) and
 // `Test`. A Grab's `episodes` lists every episode the release covers.
+// "On File Import" sends `Download` with `episodeFile`; "On Import Complete"
+// also sends `Download`, once per release, with `episodeFiles`.
 interface SonarrWebhookPayload {
   eventType?: string;
   series?: { id?: number; title?: string };
   episodes?: { id?: number; title?: string; seasonNumber?: number; episodeNumber?: number }[];
+  episodeFile?: { id?: number };
+  episodeFiles?: { id?: number }[];
   // Grab only: the release sent to the download client.
   release?: WebhookGrabRelease;
   downloadId?: string;
@@ -64,7 +69,11 @@ export async function sonarrWebhook(app: FastifyInstance): Promise<void> {
           episodeId: firstEp?.id,
           instanceId: inst?.id,
         },
-        dedupeKey: `sonarr:webhook:${dedupeNs}:${payload.downloadId ?? firstEp?.id ?? payload.series.id}`,
+        // Same keys as the history poller, so the two sources push once.
+        ...(importDedupe("sonarr", dedupeNs, payload.downloadId, [
+          payload.episodeFile?.id,
+          ...(payload.episodeFiles ?? []).map((f) => f.id),
+        ]) ?? { dedupeKey: `sonarr:webhook:${dedupeNs}:${firstEp?.id ?? payload.series.id}` }),
       });
     }
 
