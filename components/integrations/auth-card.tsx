@@ -63,6 +63,8 @@ export function AuthCard({
   signInModes?: SeerrAuthMode[];
   onSignInModeChange?: (mode: SeerrAuthMode) => void;
 }) {
+  if (entry.authViaHeaders) return null;
+
   const usesUserPass = secretsShapeFor(entry.authShape) === "userPass";
   const usesPasswordOnly = entry.authShape === "passwordOnly";
 

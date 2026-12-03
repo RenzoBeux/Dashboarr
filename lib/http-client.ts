@@ -12,6 +12,7 @@ import {
 import type { ServiceId } from "@/lib/constants";
 import type { PiholeAuthResponse } from "@/lib/types";
 import { buildUrl } from "@/lib/url-builder";
+import { fetchDozzle } from "@/lib/dozzle-stream";
 import { applyMediaServerAuth } from "@/lib/media-server-config";
 import { getDemoResponse } from "@/lib/demo-data";
 import {
@@ -2570,6 +2571,21 @@ async function runConnectionProbe(
           message: message || "Pi-hole authentication failed",
         };
       }
+    }
+
+    case "dozzle": {
+      const response = await fetchDozzle(buildUrl(baseUrl, defaults.apiBasePath, defaults.pingPath), {
+        headers: makeHeaders(),
+        signal,
+      });
+      if (response.status === 401 || response.status === 403 || response.status === 0 ||
+          (response.status >= 300 && response.status < 400)) {
+        return { kind: "auth_failed", message: "Dozzle or its proxy rejected the request. Check Custom Headers." };
+      }
+      if (response.ok && /^<pre>[^<>]+<\/pre>$/.test((await response.text()).trim())) {
+        return { kind: "ok" };
+      }
+      return { kind: "unreachable", message: "Dozzle's version endpoint did not respond as expected. Check the base URL and proxy." };
     }
 
     case "maintainerr": {

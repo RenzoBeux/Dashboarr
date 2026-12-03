@@ -42,6 +42,7 @@ export interface ServiceCatalogEntry {
   /** Extra search terms: former names, forks, protocol words, abbreviations. */
   keywords: string[];
   authShape: ServiceAuthShape;
+  authViaHeaders?: boolean;
   /**
    * An OAuth-style sign-in offered IN ADDITION TO `authShape`, never instead
    * of it. Plex is `apiKey` + `oauth: "plex"`: the PIN flow writes the token
@@ -299,6 +300,13 @@ export const SERVICE_CATALOG: Record<ServiceId, ServiceCatalogEntry> = {
     // (FTL skips the TOTP check for app passwords). Creating one invalidates
     // every active session, so it belongs before configuring, not after.
     apiKeyHint: "Settings > Web interface / API > Configure app password",
+  },
+  dozzle: {
+    category: "monitoring",
+    tagline: "Docker container controls and live logs",
+    keywords: ["docker", "containers", "logs", "updates"],
+    authShape: "apiKey",
+    authViaHeaders: true,
   },
   maintainerr: {
     category: "requests",

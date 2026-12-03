@@ -37,6 +37,7 @@ export const SERVICE_IDS = [
   "pihole",
   "tdarr",
   "maintainerr",
+  "dozzle",
   "adguard",
   "beszel",
 ] as const;
@@ -431,6 +432,7 @@ export const SERVICE_API_BASE: Record<ServiceId, string> = {
   pihole: "/api",
   tdarr: "/api/v2",
   maintainerr: "",
+  dozzle: "",
   // AdGuard Home's API is root-mounted under /control on the same process as
   // its web UI (never /admin — that's Pi-hole's mount).
   adguard: "/control",
@@ -502,6 +504,7 @@ export const SERVICE_PING_PATH: Record<ServiceId, string> = {
   pihole: "/info/login",
   tdarr: "/status",
   maintainerr: "/api/health/live",
+  dozzle: "/healthcheck",
   // /control/status sits behind AGH's global auth like every other route (no
   // dedicated anonymous ping the way Pi-hole has), so this answers 401/403
   // when the instance has users configured. That is still <500 — fine for

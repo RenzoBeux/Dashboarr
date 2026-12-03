@@ -65,6 +65,7 @@ Dashboarr is a native mobile app (Android & iOS) that connects directly to your 
 | **Emby** | Now playing, recently added, continue watching, library browsing |
 | **Navidrome** | Library stats (artists, albums, tracks, size), now playing, quick & full rescan, delete missing files, search, playlists |
 | **Bazarr** | Subtitle library with per-language coverage and a Missing filter, search for missing subtitles, history with blacklist |
+| **Dozzle** | Docker container list with host and health, live searchable logs, and per-container start, stop, restart and image updates |
 | **Glances** | Server CPU, RAM, disk, and network stats |
 | **unRAID** | Start/stop/restart Docker containers, array status, disks grouped by Array / Pools / Unassigned |
 | **Tdarr** | Server & library stats, node queues with worker limits, pause/resume nodes, cancel or kill worker jobs, library scans, file search |
@@ -192,6 +193,12 @@ All service configuration is done in the **Settings** tab within the app:
 2. Enter each service's **local URL**, **remote URL**, and **API key**
 3. Optionally set your **home WiFi SSID** for automatic local/remote URL switching
 4. Reorder dashboard cards by entering edit mode on the dashboard
+
+### Dozzle
+
+Use the base URL of a Dozzle v11.5.0 server, including any reverse-proxy path prefix. For proxy authentication, put the required headers in the instance's **Custom Headers**. Interactive Dozzle sign-in is outside this integration.
+
+Container controls require Dozzle's actions to be enabled. With Dozzle authentication, use the `actions` role for start, stop and restart, and the `update` role as well for image updates. Dozzle applies its own per-host and per-container restrictions. Live logs use server-sent events, so the proxy must forward streaming responses. [Dozzle actions](https://dozzle.dev/guide/actions) · [Dozzle updates](https://dozzle.dev/guide/updates) · [Reverse proxy setup](https://dozzle.dev/guide/reverse-proxy)
 
 ### Using Dashboarr with Tailscale (or any VPN)
 
