@@ -2248,6 +2248,11 @@ const DEMO_GLANCES_NET = [
   { interface_name: "veth9a1b2c", is_up: true, bytes_recv: 40960, bytes_sent: 20480, bytes_recv_rate_per_sec: 40960, bytes_sent_rate_per_sec: 20480, speed: 10000000000, time_since_update: 1 },
   { interface_name: "lo", is_up: true, bytes_recv: 524288, bytes_sent: 524288, bytes_recv_rate_per_sec: 524288, bytes_sent_rate_per_sec: 524288, speed: 0, time_since_update: 1 },
 ];
+const DEMO_GLANCES_SENSORS = [
+  { label: "Package id 0", type: "temperature_core", unit: "C", value: 43, warning: 80, critical: 100 },
+  { label: "Composite", type: "temperature_core", unit: "C", value: 34, warning: 70, critical: 80 },
+];
+
 const DEMO_GLANCES_GPU = [
   { key: "gpu_id", gpu_id: "0", name: "NVIDIA GeForce RTX 3060", mem: 42.5, proc: 28.0, temperature: 54, fan_speed: 38 },
 ];
@@ -4591,6 +4596,7 @@ export function getDemoResponse(
       if (normalized === "/diskio") return DEMO_GLANCES_DISKIO;
       if (normalized === "/network") return DEMO_GLANCES_NET;
       if (normalized === "/gpu") return DEMO_GLANCES_GPU;
+      if (normalized === "/sensors") return DEMO_GLANCES_SENSORS;
       if (normalized === "/containers") return DEMO_GLANCES_CONTAINERS;
       return undefined;
     }
