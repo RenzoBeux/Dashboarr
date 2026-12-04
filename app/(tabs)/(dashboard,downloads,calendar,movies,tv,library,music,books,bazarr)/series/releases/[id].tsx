@@ -6,7 +6,7 @@ import { BackHeader } from "@/components/common/back-header";
 import { ReleasesPicker } from "@/components/common/releases-picker";
 import {
   useSonarrSeriesById,
-  useSonarrEpisodes,
+  useSonarrEpisode,
   useSonarrReleasesForEpisode,
   useSonarrReleasesForSeason,
 } from "@/hooks/use-sonarr";
@@ -27,13 +27,11 @@ export default function SeriesReleasesScreen() {
 
   const mode: "episode" | "season" = episodeId > 0 ? "episode" : "season";
 
-  const { data: series } = useSonarrSeriesById(seriesId, instanceId);
-  // Episode metadata is needed for the title in episode mode; the list is
-  // already cached from the series detail screen so this is usually free.
-  const { data: episodes } = useSonarrEpisodes(
-    mode === "episode" ? seriesId : 0,
+  const { data: series } = useSonarrSeriesById(
+    mode === "season" ? seriesId : 0,
     instanceId,
   );
+  const { data: episode } = useSonarrEpisode(episodeId, instanceId);
 
   const episodeQuery = useSonarrReleasesForEpisode(
     mode === "episode" ? episodeId : 0,
@@ -48,16 +46,15 @@ export default function SeriesReleasesScreen() {
 
   const title = useMemo(() => {
     if (mode === "episode") {
-      const ep = episodes?.find((e) => e.id === episodeId);
-      if (ep) {
-        return `${formatEpisodeCode(ep.seasonNumber, ep.episodeNumber)} — ${ep.title}`;
+      if (episode) {
+        return `${formatEpisodeCode(episode.seasonNumber, episode.episodeNumber)} — ${episode.title}`;
       }
       return "Episode releases";
     }
     const seasonLabel =
       seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`;
     return series ? `${seasonLabel} · ${series.title}` : seasonLabel;
-  }, [mode, episodes, episodeId, series, seasonNumber]);
+  }, [mode, episode, series, seasonNumber]);
 
   return (
     <ScreenWrapper scrollable={false}>

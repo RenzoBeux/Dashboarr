@@ -8,6 +8,7 @@ import {
   getSeries,
   getSeriesById,
   getEpisodes,
+  getEpisode,
   getEpisodeFiles,
   deleteEpisodeFile,
   deleteEpisodeFiles,
@@ -77,6 +78,15 @@ export function useSonarrEpisodes(seriesId: number, instanceId?: string) {
     queryKey: ["sonarr", id, "episodes", seriesId],
     queryFn: () => getEpisodes(seriesId, id ?? undefined),
     enabled: seriesId > 0 && !!id,
+  });
+}
+
+export function useSonarrEpisode(episodeId: number, instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("sonarr", instanceId);
+  return useQuery({
+    queryKey: ["sonarr", id, "episodes", "detail", episodeId],
+    queryFn: () => getEpisode(episodeId, id ?? undefined),
+    enabled: enabled && Number.isSafeInteger(episodeId) && episodeId > 0 && !!id,
   });
 }
 

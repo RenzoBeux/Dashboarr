@@ -94,6 +94,9 @@ describe("tab route resolution", () => {
     [at("dashboard", "dashboard"), "/home-networks", "(dashboard)", "home-networks"],
     [at("library", "library"), "/series/search", "(library)", "series/search"],
     [at("calendar", "calendar"), "/movie/7", "(calendar)", "movie/[id]"],
+    [at("calendar", "calendar"), "/series/episode/42?instanceId=s1", "(calendar)", "series/episode/[id]"],
+    [at("dashboard", "dashboard"), "/series/episode/42?instanceId=s1", "(dashboard)", "series/episode/[id]"],
+    [at("calendar", "series", "episode", "[id]"), "/series/releases/1?episodeId=42&instanceId=s1", "(calendar)", "series/releases/[id]"],
     [at("music", "music"), "/artist/3", "(music)", "artist/[id]"],
     [at("books", "books"), "/book/3", "(books)", "book/[id]"],
     [at("downloads", "downloads"), "/torrent/abc", "(downloads)", "torrent/[hash]"],
@@ -154,12 +157,12 @@ describe("tab route resolution", () => {
 
   it("routes a widget deep link through +native-intent into the Dashboard stack", () => {
     const rewritten = redirectSystemPath({
-      path: "dashboarr:///series/42?instanceId=s1",
+      path: "dashboarr:///series/episode/42?instanceId=s1",
       initial: true,
     });
     const result = resolve(rewritten);
-    expect(result.chain).toEqual([INTERNAL_SLOT_NAME, "(tabs)", "(dashboard)", "series/[id]"]);
-    expect(result.groupStack).toEqual(["dashboard", "series/[id]"]);
+    expect(result.chain).toEqual([INTERNAL_SLOT_NAME, "(tabs)", "(dashboard)", "series/episode/[id]"]);
+    expect(result.groupStack).toEqual(["dashboard", "series/episode/[id]"]);
     expect(result.leaf.params).toEqual({ id: "42", instanceId: "s1" });
   });
 
@@ -185,7 +188,7 @@ describe("tab route resolution", () => {
       });
       checked += 1;
     }
-    expect(checked).toBe(37);
+    expect(checked).toBe(38);
   });
 
   it("keeps a rewritten link in the Dashboard stack even from another tab", () => {

@@ -4327,7 +4327,10 @@ export function getDemoResponse(
       // Health "Test all" (#268), as in the radarr case above.
       if (normalized === "/indexer/testall" || normalized === "/downloadclient/testall") return [];
       if (normalized === "/series") return DEMO_SONARR_SERIES;
-      if (normalized === "/series/:id") return DEMO_SONARR_SERIES[0];
+      if (normalized === "/series/:id") {
+        const seriesId = Number(basePath.split("/").pop());
+        return demoSeries(seriesId) ?? DEMO_SONARR_SERIES[0];
+      }
       if (normalized.startsWith("/calendar")) return DEMO_SONARR_CALENDAR;
       if (normalized.startsWith("/queue")) return DEMO_SONARR_QUEUE;
       // Per-episode history filters the same paged endpoint by episodeId.
@@ -4353,7 +4356,10 @@ export function getDemoResponse(
       }
       if (normalized === "/episode/:id") {
         const episodeId = Number(basePath.split("/").pop());
-        return DEMO_SONARR_EPISODES.find((e) => e.id === episodeId);
+        return (
+          DEMO_SONARR_EPISODES.find((e) => e.id === episodeId) ??
+          DEMO_SONARR_CALENDAR.find((e) => e.id === episodeId)
+        );
       }
       // /episodefile and anything else under /episode has no fixture.
       if (normalized.startsWith("/episode")) return [];
