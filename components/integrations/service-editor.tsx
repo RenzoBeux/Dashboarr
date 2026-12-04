@@ -68,6 +68,7 @@ import {
   normalizeRpcPath,
   isValidRpcPath,
   RTORRENT_DEFAULT_RPC_PATH,
+  trueNasUrlError,
 } from "@/lib/url-validation";
 import { brrrHaptic } from "@/lib/haptics";
 import { ConfirmModal } from "@/components/common/confirm-modal";
@@ -223,6 +224,7 @@ export function ServiceEditor({
   // AuthCard owns the username/password vs API-key split; this component still
   // needs the shape for the dirty check, the configured snapshot and the write.
   const defaultPort = SERVICE_DEFAULTS[serviceId].defaultPort;
+  const isTrueNas = serviceId === "truenas";
   const router = useRouter();
 
   // Snapshot at mount whether this instance has never been configured before
@@ -277,6 +279,7 @@ export function ServiceEditor({
   // as itself (its live session validated, not logged out from under it),
   // while edited values are probed as the unsaved form they are.
   const connectionDirty =
+    (catalogEntry.apiKeyWithUsername && username !== (secrets.username ?? "")) ||
     localUrl !== config.localUrl ||
     remoteUrl !== config.remoteUrl ||
     headersJson !== savedHeadersJson ||
@@ -406,6 +409,18 @@ export function ServiceEditor({
       toast(RPC_PATH_INVALID_MESSAGE, "error");
       return "aborted";
     }
+    if (isTrueNas) {
+      const addressError = (normLocal && trueNasUrlError(normLocal))
+        || (normRemote && trueNasUrlError(normRemote));
+      if (addressError) {
+        toast(addressError, "error");
+        return "aborted";
+      }
+      if ((normLocal || normRemote) && (!username.trim() || !apiKey.trim())) {
+        toast("Enter the TrueNAS username and API key.", "error");
+        return "aborted";
+      }
+    }
     if (isRtorrent) setRpcPath(normRpcPath ?? "");
     if (remoteResult.kind === "warn") {
       const confirmed = await confirmHttpWarning(remoteResult.message);
@@ -514,7 +529,11 @@ export function ServiceEditor({
           customHeaders,
         });
       } else {
-        await updateInstanceSecrets(instanceId, { apiKey, customHeaders });
+        await updateInstanceSecrets(instanceId, {
+          apiKey,
+          customHeaders,
+          ...(catalogEntry.apiKeyWithUsername ? { username: username.trim() } : {}),
+        });
       }
       if (seerrSessionChanged) {
         dropSeerrSession(instanceId);
@@ -938,7 +957,7 @@ export function ServiceEditor({
       <Card className="gap-4 mb-4">
         <TextInput
           label="Local URL"
-          placeholder={`http://192.168.1.100:${defaultPort}`}
+          placeholder={isTrueNas ? "https://truenas.example.com" : `http://192.168.1.100:${defaultPort}`}
           value={localUrl}
           onChangeText={setLocalUrl}
           onBlur={() => setLocalUrl(normalizeServiceUrl(localUrl))}
@@ -954,8 +973,9 @@ export function ServiceEditor({
             keyboardType="url"
           />
           <Text className="text-zinc-600 text-xs">
-            {SERVICE_DEFAULTS_KIND_LABEL[serviceId]} usually listens on port{" "}
-            {defaultPort}.
+            {isTrueNas
+              ? "Use the HTTPS web address of a TrueNAS 25.04 or newer server with a certificate trusted by your device."
+              : `${SERVICE_DEFAULTS_KIND_LABEL[serviceId]} usually listens on port ${defaultPort}.`}
           </Text>
         </View>
         {isRtorrent ? (
@@ -1060,14 +1080,16 @@ export function ServiceEditor({
             updateInstance(serviceId, instanceId, { useRemote: v })
           }
         />
-        <Toggle
-          label="Allow invalid certificates"
-          description="Skip TLS certificate checks for this server, accepting self-signed or otherwise invalid certs. Only enable for servers you trust on a network you control."
-          value={config.ignoreCertErrors ?? false}
-          onValueChange={(v) =>
-            updateInstance(serviceId, instanceId, { ignoreCertErrors: v })
-          }
-        />
+        {isTrueNas ? null : (
+          <Toggle
+            label="Allow invalid certificates"
+            description="Skip TLS certificate checks for this server, accepting self-signed or otherwise invalid certs. Only enable for servers you trust on a network you control."
+            value={config.ignoreCertErrors ?? false}
+            onValueChange={(v) =>
+              updateInstance(serviceId, instanceId, { ignoreCertErrors: v })
+            }
+          />
+        )}
         <Toggle
           label="Remote URL needs a VPN"
           description="The Remote URL is a Tailscale, WireGuard or other VPN address. While no VPN is connected, Dashboarr skips it and shows Waiting for VPN instead of marking the server offline. For a server with no LAN address, pair this with Always use Remote URL."

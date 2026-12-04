@@ -59,6 +59,8 @@ export interface ServiceCatalogEntry {
   signIn?: "seerr";
   /** Where to find the key in the service's own UI. Omitted when unverified. */
   apiKeyHint?: string;
+  /** The user account associated with this API key is also sent during login. */
+  apiKeyWithUsername?: true;
 }
 
 export const SERVICE_CATALOG: Record<ServiceId, ServiceCatalogEntry> = {
@@ -270,6 +272,14 @@ export const SERVICE_CATALOG: Record<ServiceId, ServiceCatalogEntry> = {
     // array-read permission.
     apiKeyHint: "Settings > Management Access",
     authShape: "apiKey",
+  },
+  truenas: {
+    category: "monitoring",
+    tagline: "NAS and storage pool monitoring",
+    keywords: ["nas", "zfs", "storage", "pool", "scale"],
+    authShape: "apiKey",
+    apiKeyWithUsername: true,
+    apiKeyHint: "TrueNAS → My API Keys (use a Readonly Admin account)",
   },
   // Beszel authenticates with the same email + password used to sign into
   // its own web UI, exchanged for a PocketBase auth token (see

@@ -12,6 +12,7 @@ import {
 import type { ServiceId } from "@/lib/constants";
 import type { PiholeAuthResponse } from "@/lib/types";
 import { buildUrl } from "@/lib/url-builder";
+import { readTrueNasOverview, TrueNasAuthError } from "@/lib/truenas-rpc";
 import { applyMediaServerAuth } from "@/lib/media-server-config";
 import { getDemoResponse } from "@/lib/demo-data";
 import {
@@ -816,6 +817,17 @@ export async function pingService(
   // URL even while away.
   if (!urlOverride && urlBlock(baseUrl, inst)) return null;
 
+  if (serviceId === "truenas") {
+    const outcome = await testServiceConnection(serviceId, {
+      url: baseUrl,
+      username: secrets.username,
+      apiKey: secrets.apiKey,
+      customHeaders: secrets.customHeaders,
+      instanceId: targetId,
+    });
+    return outcome.kind === "ok" ? outcome.responseTime : null;
+  }
+
   // SAB has no /system endpoint to GET — it advertises version through the
   // single /api?mode=version handler, so we synthesize the ping URL from the
   // mode + apikey params. Jackett's apikey also lives in the query string;
@@ -1566,6 +1578,17 @@ async function runConnectionProbe(
   };
 
   switch (serviceId) {
+    case "truenas": {
+      try {
+        await readTrueNasOverview(baseUrl, username, apiKey, customHeaders, signal);
+        return { kind: "ok" };
+      } catch (err) {
+        if (isAbortError(err)) throw err;
+        const message = err instanceof Error ? err.message : "Couldn't connect to TrueNAS.";
+        return { kind: err instanceof TrueNasAuthError ? "auth_failed" : "unreachable", message };
+      }
+    }
+
     case "qbittorrent": {
       // Cookie-session auth. Older qBittorrent replies 200 with body "Ok." on
       // success and "Fails." on bad creds; qBittorrent 5.2.0+ replies 204 No
