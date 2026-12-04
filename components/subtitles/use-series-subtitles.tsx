@@ -273,6 +273,7 @@ export function useSeriesSubtitles({
     gapsBySeason,
     seriesGaps,
     openEpisode,
+    hasEpisode: (id: number) => linked && byEpisode.has(id),
     onSearchSeason,
     onSearchSeries,
     modals,

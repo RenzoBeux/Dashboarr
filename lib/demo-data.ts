@@ -813,16 +813,19 @@ function makeEpisodes(seriesId: number) {
       // Weekly airings ending on the 15th episode, so the two without a file
       // are the two most recent rather than something that aired a year ago.
       const airedDaysAgo = ((seasonNumber - 1) * 8 + episodeNumber - 15) * 7;
+      const id = seriesId * 1000 + seasonNumber * 100 + episodeNumber;
+      const hasFile = seasonNumber === 1 || episodeNumber <= 6;
       out.push({
         // Distinct from the calendar's 20x ids so the two fixtures can't collide.
-        id: seriesId * 1000 + seasonNumber * 100 + episodeNumber,
+        id,
         seriesId,
         seasonNumber,
         episodeNumber,
         title: DEMO_EPISODE_TITLES[episodeNumber - 1]!,
         airDate: daysFromNow(airedDaysAgo),
         airDateUtc: daysFromNowFull(airedDaysAgo),
-        hasFile: seasonNumber === 1 || episodeNumber <= 6,
+        hasFile,
+        episodeFileId: hasFile ? id : undefined,
         monitored: true,
       });
     }
@@ -4361,7 +4364,18 @@ export function getDemoResponse(
           DEMO_SONARR_CALENDAR.find((e) => e.id === episodeId)
         );
       }
-      // /episodefile and anything else under /episode has no fixture.
+      if (normalized === "/episodefile") {
+        return DEMO_SONARR_EPISODES.filter((episode) =>
+          episode.seriesId === Number(params?.seriesId) && episode.hasFile,
+        ).map((episode) => ({
+          id: episode.episodeFileId,
+          seriesId: episode.seriesId,
+          seasonNumber: episode.seasonNumber,
+          relativePath: `${episode.title}.mkv`,
+          size: 2.3 * 1024 ** 3,
+          quality: { quality: { name: "WEBDL-1080p" } },
+        }));
+      }
       if (normalized.startsWith("/episode")) return [];
       return undefined;
     }

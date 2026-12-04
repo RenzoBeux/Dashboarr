@@ -31,7 +31,7 @@ export default function SeriesReleasesScreen() {
     mode === "season" ? seriesId : 0,
     instanceId,
   );
-  const { data: episode } = useSonarrEpisode(episodeId, instanceId);
+  const { data: episode } = useSonarrEpisode(episodeId, instanceId, { seriesIdForTitle: seriesId });
 
   const episodeQuery = useSonarrReleasesForEpisode(
     mode === "episode" ? episodeId : 0,
