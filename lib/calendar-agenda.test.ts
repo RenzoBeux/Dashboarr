@@ -1,4 +1,5 @@
 import { buildAgenda, pickRadarrDate } from "@/lib/calendar-agenda";
+import { getDemoResponse } from "@/lib/demo-data";
 import { getDateOffset } from "@/lib/utils";
 import type { RadarrMovie, SonarrCalendarEntry } from "@/lib/types";
 
@@ -71,6 +72,30 @@ describe("pickRadarrDate", () => {
 });
 
 describe("buildAgenda", () => {
+  it("links every demo calendar entry to its matching episode and series", () => {
+    const entries = getDemoResponse("sonarr", "/calendar") as SonarrCalendarEntry[];
+    const items = buildAgenda({
+      ...BASE,
+      sonarr: [{ instanceId: "s1", entries }],
+      radarr: [],
+    });
+    expect(items).toHaveLength(entries.length);
+    for (const item of items) {
+      const path = item.route.split("?")[0];
+      const episodeId = Number(path.split("/").pop());
+      const entry = entries.find((episode) => episode.id === episodeId)!;
+      expect(getDemoResponse("sonarr", `/episode/${episodeId}`)).toMatchObject({
+        id: entry.id,
+        title: entry.title,
+        seriesId: entry.seriesId,
+      });
+      expect(getDemoResponse("sonarr", `/series/${entry.seriesId}`)).toMatchObject({
+        id: entry.seriesId,
+        title: entry.series.title,
+      });
+    }
+  });
+
   it("keeps only items within [today, today + daysAhead]", () => {
     const sonarr = [
       {
@@ -142,7 +167,7 @@ describe("buildAgenda", () => {
     ];
     const [item] = buildAgenda({ ...BASE, sonarr, radarr: [] });
     expect(item.subtitle).toBe("S03E04 — Finale");
-    expect(item.route).toBe("/series/42?instanceId=s1");
+    expect(item.route).toBe("/series/episode/7?instanceId=s1");
     expect(item.id).toBe("ep-s1-7");
     // remoteUrl downscaled to w500, never the local proxy url.
     expect(item.posterUrl).toBe("https://image.tmdb.org/t/p/w500/x.jpg");

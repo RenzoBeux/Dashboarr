@@ -28,6 +28,7 @@ import {
   MediaActionBar,
   type MediaActionItem,
 } from "@/components/common/media-action-bar";
+import { ReleaseSearchSheet } from "@/components/common/release-search-sheet";
 import { MediaStatsStrip } from "@/components/common/media-stats-strip";
 import { ExpandableText } from "@/components/common/expandable-text";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,7 @@ import {
   useUpdateMovieRootFolder,
   useRadarrTags,
   useRescanMovie,
+  useSearchForMovie,
 } from "@/hooks/use-radarr";
 import { MovieOptionsSheet } from "@/components/radarr/movie-options-sheet";
 import {
@@ -113,6 +115,7 @@ export default function MovieDetailScreen() {
   const updateRootFolder = useUpdateMovieRootFolder(instanceId);
   const { data: tags } = useRadarrTags(instanceId);
   const rescan = useRescanMovie(instanceId);
+  const searchMovie = useSearchForMovie(instanceId);
   const [optionsVisible, setOptionsVisible] = useState(false);
   // Missing collection member being added. Plain useState, not a flow step:
   // AddMediaSheet is a pageSheet Modal without onClosed plumbing, and nothing
@@ -124,6 +127,7 @@ export default function MovieDetailScreen() {
   // through the flow — see hooks/use-modal-flow.ts.
   const flow = useModalFlow<{
     actions: void;
+    search: void;
     quality: void;
     rootFolder: void;
     moveFiles: string; // payload: the picked root folder path
@@ -225,12 +229,8 @@ export default function MovieDetailScreen() {
       key: "search",
       icon: Search,
       label: "Search",
-      onPress: () =>
-        router.push(
-          instanceId
-            ? `/movie/releases/${movie.id}?instanceId=${instanceId}`
-            : `/movie/releases/${movie.id}`,
-        ),
+      loading: searchMovie.isPending,
+      onPress: () => flow.open("search"),
     },
     ...(imdbUrl
       ? [
@@ -377,6 +377,20 @@ export default function MovieDetailScreen() {
           <ReleaseDatesBlock movie={movie} />
         </View>
       </ScreenWrapper>
+
+      <ReleaseSearchSheet
+        {...flow.bind("search")}
+        subtitle={movie.title}
+        onAutomaticSearch={() => searchMovie.mutate(movie.id)}
+        onInteractiveSearch={() =>
+          flow.whenClear(() =>
+            router.push({
+              pathname: "/movie/releases/[id]",
+              params: { id: movie.id, ...(instanceId ? { instanceId } : {}) },
+            }),
+          )
+        }
+      />
 
       <ActionSheet
         {...flow.bind("actions")}

@@ -28,6 +28,7 @@ import {
   orderedWeekdays,
 } from "@/lib/calendar-grid";
 import { resolveWeekStartDow } from "@/lib/week-start";
+import { sonarrEpisodeHref } from "@/lib/sonarr-routes";
 import { isSeasonPremiere, PREMIERE_BADGE } from "@/lib/season-premiere";
 import { useConfigStore } from "@/store/config-store";
 import { useEnabledInstances } from "@/hooks/use-instance-target";
@@ -620,7 +621,7 @@ function SelectedDayList({
             held={heldKeys.has(`${item.instanceId}:${item.data.id}`)}
             onPress={() =>
               router.push(
-                `/series/${item.data.seriesId}?instanceId=${item.instanceId}`,
+                sonarrEpisodeHref(item.data.id, item.instanceId),
               )
             }
           />
