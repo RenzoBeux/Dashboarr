@@ -35,6 +35,7 @@ import { useArrDownloadingKeys } from "@/hooks/use-arr-downloading-keys";
 import { useRefreshOnDownloadComplete } from "@/hooks/use-refresh-on-download-complete";
 import { useAttachedInstances } from "@/hooks/use-active-dashboard";
 import { usePullToRefresh } from "@/components/common/pull-to-refresh";
+import { CalendarDayEvents } from "@/components/common/calendar-day-events";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
 import {
   radarrBarKind,
@@ -610,8 +611,11 @@ function SelectedDayList({
   const router = useRouter();
 
   return (
-    <View className="gap-2">
-      {items.map((item) =>
+    <CalendarDayEvents
+      items={items}
+      getEpisode={(item) => item.type === "episode" ? item.data : undefined}
+    >
+      {(item) =>
         item.type === "episode" ? (
           <EpisodeRow
             key={`ep-${item.instanceId}-${item.data.id}`}
@@ -634,9 +638,9 @@ function SelectedDayList({
               router.push(`/movie/${item.data.id}?instanceId=${item.instanceId}`)
             }
           />
-        ),
-      )}
-    </View>
+        )
+      }
+    </CalendarDayEvents>
   );
 }
 

@@ -1,7 +1,7 @@
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { Tv, Film, Check, Clock, Download, type LucideIcon } from "lucide-react-native";
+import { Tv, Film, Check, Clock, Download, ChevronDown, ChevronUp, type LucideIcon } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { StatusFill } from "@/components/ui/status-fill";
 import { Badge, type BadgeVariant } from "@/components/ui/badge";
@@ -60,6 +60,8 @@ export interface CalendarEventRowProps {
    * download indicator.
    */
   barColor?: string;
+  /** Expandable rows show a chevron and announce their expanded state. */
+  expanded?: boolean;
   onPress: () => void;
   /** Optional long-press (e.g. the TV calendar opens an episode action sheet). */
   onLongPress?: () => void;
@@ -89,6 +91,7 @@ export function CalendarEventRow({
   downloading = false,
   held = false,
   barColor,
+  expanded,
   onPress,
   onLongPress,
   action,
@@ -122,6 +125,8 @@ export function CalendarEventRow({
     <Pressable
       onPress={onPress}
       onLongPress={onLongPress}
+      accessibilityRole={expanded === undefined ? undefined : "button"}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       className="active:opacity-80 overflow-hidden rounded-xl bg-surface-light"
       style={{ height: rowHeight }}
     >
@@ -217,6 +222,8 @@ export function CalendarEventRow({
               <Icon icon={action.icon} size={14} color="#d4d4d8" />
             )}
           </Pressable>
+        ) : expanded !== undefined ? (
+          <Icon icon={expanded ? ChevronUp : ChevronDown} size={18} color="#a1a1aa" />
         ) : (
           /* Status badge — same color as the spine; check when downloaded. */
           <View

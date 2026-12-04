@@ -31,6 +31,7 @@ import {
 } from "@/lib/utils";
 import { getCalendar as getSonarrCalendar } from "@/services/sonarr-api";
 import { getCalendar as getRadarrCalendar } from "@/services/radarr-api";
+import { CalendarDayEvents } from "@/components/common/calendar-day-events";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
 import { isSeasonPremiere, PREMIERE_BADGE } from "@/lib/season-premiere";
 import { CardHeaderLink } from "@/components/dashboard/card-header-link";
@@ -229,8 +230,11 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
               >
                 {relativeDate(date)}
               </Text>
-              <View className="gap-2">
-                {entries.map((item) =>
+              <CalendarDayEvents
+                items={entries}
+                getEpisode={(item) => item.kind === "episode" ? item.entry : undefined}
+              >
+                {(item) =>
                   item.kind === "episode" ? (
                     <EpisodeRow
                       key={`ep-${item.instanceId}-${item.entry.id}`}
@@ -263,9 +267,9 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
                         )
                       }
                     />
-                  ),
-                )}
-              </View>
+                  )
+                }
+              </CalendarDayEvents>
             </View>
           ))}
         </View>
