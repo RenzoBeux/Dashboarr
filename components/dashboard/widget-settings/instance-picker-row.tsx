@@ -62,6 +62,7 @@ interface InstancePickerRowProps {
   // instance"); pass when a widget hosts more than one picker (calendar's
   // sonarr + radarr, both with their own labels).
   label?: string;
+  scope?: "workspace" | "global";
 }
 
 /**
@@ -85,6 +86,7 @@ export function InstancePickerRow({
   value,
   onChange,
   label,
+  scope = "workspace",
 }: InstancePickerRowProps) {
   const allEnabled = useEnabledInstances(serviceId);
   const attached = useAttachedInstances();
@@ -101,7 +103,7 @@ export function InstancePickerRow({
   // silently orphaned. "All instances" then means "all attached", matching the
   // card's aggregate.
   const instances = allEnabled.filter(
-    (i) => attached.has(i.id) || selectedSet.has(i.id),
+    (i) => scope === "global" || attached.has(i.id) || selectedSet.has(i.id),
   );
 
   const toggleInstance = (id: string) => {

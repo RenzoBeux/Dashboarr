@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import { View, Text } from "react-native";
+import { Platform, View, Text } from "react-native";
 import { router } from "expo-router";
-import { Wifi, Bell, Palette, HardDrive, Info, Plug, Link } from "lucide-react-native";
+import { Wifi, Bell, Palette, HardDrive, Info, Plug, Link, CalendarDays } from "lucide-react-native";
 import { StatusDot } from "@/components/ui/status-dot";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { useWindowControlsContentPadding } from "@/hooks/use-window-controls-inset";
@@ -119,6 +119,14 @@ export default function SettingsScreen() {
           }
           onPress={() => router.push("/shortcuts")}
         />
+        {(Platform.OS === "ios" || Platform.OS === "android") && (
+          <SettingsRow
+            icon={CalendarDays}
+            label="Releasing Soon Widget"
+            subtitle="Home Screen calendar sources"
+            onPress={() => router.push("/settings/releasing-soon")}
+          />
+        )}
         <SettingsRow
           icon={Palette}
           label="Appearance"

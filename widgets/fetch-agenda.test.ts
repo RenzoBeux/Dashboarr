@@ -5,6 +5,7 @@ import type { SonarrCalendarEntry } from "@/lib/types";
 
 const mockStore = {
   hydrated: true,
+  demoMode: false,
   hydrate: jest.fn(),
   setIsVpnActive: jest.fn(),
   autoSwitchNetwork: false,
@@ -22,7 +23,11 @@ jest.mock("@/store/config-store", () => ({
   useConfigStore: { getState: () => mockStore },
 }));
 jest.mock("@/lib/vpn", () => ({ detectVpnActive: () => false }));
-jest.mock("@/store/storage", () => ({ getJSON: () => null, setJSON: () => {} }));
+const mockStorage = new Map<string, unknown>();
+jest.mock("@/store/storage", () => ({
+  getJSON: (key: string) => mockStorage.get(key),
+  setJSON: (key: string, value: unknown) => { mockStorage.set(key, value); },
+}));
 jest.mock("@/services/sonarr-api", () => ({
   getCalendar: (...args: unknown[]) => mockSonarr(...args),
 }));
@@ -30,6 +35,7 @@ jest.mock("@/services/radarr-api", () => ({
   getCalendar: (...args: unknown[]) => mockRadarr(...args),
 }));
 
+const { setWidgetSource } = require("@/widgets/widget-sources") as typeof import("@/widgets/widget-sources");
 const { fetchAgenda } = require("@/widgets/fetch-agenda") as typeof import("@/widgets/fetch-agenda");
 
 function tomorrowNoon(): string {
@@ -52,6 +58,8 @@ const episode = {
 } as unknown as SonarrCalendarEntry;
 
 beforeEach(() => {
+  mockStorage.clear();
+  mockStore.demoMode = false;
   mockStore.instances = { sonarr: [{ id: "s1" }], radarr: [{ id: "r1" }] };
   mockStore.urls = { s1: "https://sonarr.example", r1: "https://radarr.example" };
   mockSonarr.mockReset();
@@ -91,5 +99,66 @@ describe("fetchAgenda partial results", () => {
     mockSonarr.mockRejectedValue(new Error("502"));
     mockRadarr.mockRejectedValue(new Error("502"));
     expect((await fetchAgenda()).state).toBe("error");
+  });
+});
+
+function add4kInstances() {
+  mockStore.instances.sonarr.push({ id: "s4k" });
+  mockStore.instances.radarr.push({ id: "r4k" });
+  mockStore.urls.s4k = "https://sonarr-4k.example";
+  mockStore.urls.r4k = "https://radarr-4k.example";
+  mockSonarr.mockResolvedValue([episode]);
+  mockRadarr.mockResolvedValue([]);
+}
+
+describe("widget sources", () => {
+  it("includes all enabled instances by default and can pin each service independently", async () => {
+    add4kInstances();
+    expect((await fetchAgenda()).items.map((item) => item.id)).toEqual(["ep-s1-1", "ep-s4k-1"]);
+    mockSonarr.mockClear();
+    mockRadarr.mockClear();
+    setWidgetSource("sonarr", ["s1"]);
+    setWidgetSource("radarr", ["r4k"]);
+
+    const result = await fetchAgenda();
+    expect(result.items.map((item) => item.id)).toEqual(["ep-s1-1"]);
+    expect(result.partial).toBe(false);
+    expect(mockSonarr.mock.calls.map((args) => args[3])).toEqual(["s1"]);
+    expect(mockRadarr.mock.calls.map((args) => args[3])).toEqual(["r4k"]);
+  });
+
+  it("only falls back to a cached agenda built from the same instances", async () => {
+    add4kInstances();
+    await fetchAgenda();
+    mockSonarr.mockRejectedValue(new Error("502"));
+    mockRadarr.mockRejectedValue(new Error("502"));
+    expect((await fetchAgenda()).items).toHaveLength(2);
+
+    setWidgetSource("sonarr", ["s1"]);
+    expect(await fetchAgenda()).toEqual({ state: "error", items: [] });
+  });
+
+  it("does not publish deselected data from a request that was in flight", async () => {
+    add4kInstances();
+    let resolve4k!: (value: SonarrCalendarEntry[]) => void;
+    mockSonarr.mockImplementation((_start, _end, _opts, id) => id === "s4k"
+      ? new Promise<SonarrCalendarEntry[]>((resolve) => { resolve4k = resolve; })
+      : Promise.resolve([episode]));
+    const pending = fetchAgenda();
+    setWidgetSource("sonarr", ["s1"]);
+    resolve4k([episode]);
+    expect((await pending).items.map((item) => item.id)).toEqual(["ep-s1-1"]);
+  });
+
+  it("keeps real widget preferences and cached results separate from Demo Mode", async () => {
+    add4kInstances();
+    setWidgetSource("sonarr", ["s1"]);
+    await fetchAgenda();
+    mockStore.demoMode = true;
+    expect((await fetchAgenda()).items).toHaveLength(2);
+    mockStore.demoMode = false;
+    mockSonarr.mockRejectedValue(new Error("502"));
+    mockRadarr.mockRejectedValue(new Error("502"));
+    expect((await fetchAgenda()).items.map((item) => item.id)).toEqual(["ep-s1-1"]);
   });
 });
