@@ -47,6 +47,23 @@ export function validateServiceUrl(
   return { kind: "ok" };
 }
 
+const TRUENAS_HTTPS_REQUIRED = "TrueNAS requires an HTTPS URL with a trusted certificate.";
+
+export function trueNasUrlError(baseUrl: string): string | undefined {
+  const trimmed = baseUrl.trim();
+  const authority = /^https:\/\/([^/?#]+)/i.exec(trimmed)?.[1];
+  if (!authority || trimmed.includes("\\")) return TRUENAS_HTTPS_REQUIRED;
+  if (authority.includes("@") || /[?#]/.test(trimmed)) {
+    return "Use the TrueNAS web URL without credentials, a query, or a fragment.";
+  }
+
+  try {
+    return new URL(trimmed).hostname ? undefined : TRUENAS_HTTPS_REQUIRED;
+  } catch {
+    return TRUENAS_HTTPS_REQUIRED;
+  }
+}
+
 /**
  * Auto-prefix `http://` if no protocol is present. This helps users who type
  * just `192.168.1.10:8080` or `localhost:8989`.

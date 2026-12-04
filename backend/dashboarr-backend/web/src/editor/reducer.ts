@@ -10,7 +10,7 @@ import type {
 } from "@/lib/config-types";
 import { SERVICE_CATALOG } from "@/lib/service-catalog";
 import { seerrAuthMode, seerrHasCredential } from "@/lib/seerr-auth";
-import { isValidRpcPath } from "@/lib/url-validation";
+import { isValidRpcPath, trueNasUrlError } from "@/lib/url-validation";
 import type { SeerrAuthMode } from "@/lib/seerr-auth";
 
 /**
@@ -183,6 +183,15 @@ export function editorProblems(payload: ExportPayload): EditorProblem[] {
       // silently drop a bad one on save and fall back to /RPC2.
       if (kind === "rtorrent" && inst.rpcPath !== undefined && !isValidRpcPath(inst.rpcPath)) {
         problems.push({ kind, instanceId: inst.id, message: `${label}: XML-RPC path must be a path like /xmlrpc` });
+      }
+      if (kind === "truenas") {
+        for (const url of [inst.localUrl, inst.remoteUrl]) {
+          const error = url ? trueNasUrlError(url) : undefined;
+          if (error) problems.push({ kind, instanceId: inst.id, message: `${label}: ${error}` });
+        }
+      }
+      if (inst.enabled && SERVICE_CATALOG[kind].apiKeyWithUsername && !payload.secrets[inst.id]?.username?.trim()) {
+        problems.push({ kind, instanceId: inst.id, message: `${label}: enabled but has no API key username` });
       }
       if (kind === "overseerr" && inst.enabled) {
         const mode = seerrAuthMode(inst);

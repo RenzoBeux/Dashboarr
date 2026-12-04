@@ -67,6 +67,7 @@ Dashboarr is a native mobile app (Android & iOS) that connects directly to your 
 | **Bazarr** | Subtitle library with per-language coverage and a Missing filter, search for missing subtitles, history with blacklist |
 | **Glances** | Server CPU, RAM, disk, and network stats |
 | **unRAID** | Start/stop/restart Docker containers, array status, disks grouped by Array / Pools / Unassigned |
+| **TrueNAS** | Read-only system information and ZFS pool health and capacity over HTTPS (25.04+) |
 | **Tdarr** | Server & library stats, node queues with worker limits, pause/resume nodes, cancel or kill worker jobs, library scans, file search |
 | **Autobrr** | Push stats, release feed with retry, filter toggles, IRC network health & restart |
 | **Cleanuparr** | Strike/removal/cleanup stats, scheduled jobs with run-now, client health, event feed |

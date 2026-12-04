@@ -139,7 +139,8 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
   const mode = seerrAuthMode(instance);
   const showApiKey = isSeerr ? mode === "apiKey" || mode === "plex" : entry.authShape === "apiKey";
   const showUserPass = isSeerr ? mode === "mediaServer" || mode === "local" : entry.authShape !== "apiKey";
-  const showUsername = showUserPass && (isSeerr || entry.authShape === "userPass");
+  const showUsername = entry.apiKeyWithUsername || (showUserPass && (isSeerr || entry.authShape === "userPass"));
+  const isTrueNas = kind === "truenas";
 
   return (
     <div className="instance-form" key={instance.id}>
@@ -156,7 +157,7 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
       <UrlInput
         label="Local URL"
         kindOfUrl="local"
-        placeholder={`http://192.168.1.10:${defaults.defaultPort}`}
+        placeholder={isTrueNas ? "https://truenas.example.com" : `http://192.168.1.10:${defaults.defaultPort}`}
         value={instance.localUrl}
         onCommit={(v) => onChange({ localUrl: v })}
       />
@@ -167,7 +168,11 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
         value={instance.remoteUrl}
         onCommit={(v) => onChange({ remoteUrl: v })}
       />
-      <p className="muted small">{defaults.name} usually listens on port {defaults.defaultPort}.</p>
+      <p className="muted small">
+        {isTrueNas
+          ? "Use the HTTPS web address of a TrueNAS 25.04 or newer server with a trusted certificate."
+          : `${defaults.name} usually listens on port ${defaults.defaultPort}.`}
+      </p>
       {kind === "rtorrent" ? <RpcPathInput value={instance.rpcPath} onCommit={(v) => onChange({ rpcPath: v })} /> : null}
 
       {isSeerr ? (
@@ -206,14 +211,16 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
         <SecretInput label="Password" value={secrets?.password ?? ""} autoComplete="new-password" onChange={(v) => onSecrets({ password: v })} />
       ) : null}
 
-      <label className="field toggle">
-        <input
-          type="checkbox"
-          checked={instance.ignoreCertErrors === true}
-          onChange={(e) => onChange({ ignoreCertErrors: e.target.checked })}
-        />
-        <span>Allow invalid certificates (self-signed or private CA)</span>
-      </label>
+      {isTrueNas ? null : (
+        <label className="field toggle">
+          <input
+            type="checkbox"
+            checked={instance.ignoreCertErrors === true}
+            onChange={(e) => onChange({ ignoreCertErrors: e.target.checked })}
+          />
+          <span>Allow invalid certificates (self-signed or private CA)</span>
+        </label>
+      )}
 
       <label className="field toggle">
         <input

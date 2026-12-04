@@ -61,6 +61,7 @@ export const CATEGORIES_FOR_KIND: Record<ServiceId, NotifCategory[]> = {
   emby:        ["serviceOffline"],
   navidrome:   ["serviceOffline"],
   unraid:      ["serviceOffline"],
+  truenas:     ["serviceOffline"],
   // No completion-watcher/backend poller in v1 — a future "transcode
   // completed" push could reuse the Statistics collection's sizeDiff delta,
   // mirroring how SABnzbd/NZBGet detect completion.
