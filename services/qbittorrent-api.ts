@@ -32,8 +32,7 @@ function resolveQbInstanceId(instanceId?: string): string {
 }
 
 /**
- * Authenticate with qBittorrent using username/password.
- * Must be called before any other qBittorrent API call.
+ * Open a qBittorrent cookie session using username/password.
  */
 export async function qbLogin(instanceId?: string): Promise<boolean> {
   const id = resolveQbInstanceId(instanceId);
@@ -126,8 +125,7 @@ async function ensureAuth(instanceId: string): Promise<void> {
 
 // Carries the HTTP status alongside the message so callers can branch on it
 // (e.g. 409 from /torrents/add) without parsing the string. The message text is
-// unchanged from what qbRequest threw before, because qbHealthCheck below and
-// callers in the wild match on ": 403".
+// unchanged for callers that match on it.
 export class QbHttpError extends Error {
   constructor(public status: number) {
     super(`qBittorrent request failed: ${status}`);
@@ -172,9 +170,7 @@ async function qbRequest<T>(
   const baseUrl = resolveReachableUrl("qbittorrent", id);
   if (!baseUrl) throw new Error("No URL configured for qBittorrent");
   const apiBase = SERVICE_DEFAULTS.qbittorrent.apiBasePath;
-
-  // Auto-login on first request
-  await ensureAuth(id);
+  const apiKey = store.instanceSecrets[id]?.apiKey?.trim();
 
   const headers = new Headers(options?.headers);
 
@@ -186,15 +182,22 @@ async function qbRequest<T>(
     headers.set(k, v);
   }
 
-  applyCookie(headers, await cookies.cookieForRequest(id, session));
+  if (apiKey) {
+    headers.delete("Cookie");
+    headers.set("Authorization", `Bearer ${apiKey}`);
+  } else {
+    await ensureAuth(id);
+    applyCookie(headers, await cookies.cookieForRequest(id, session));
+  }
 
   const response = await fetch(buildUrl(baseUrl, apiBase, path), {
     ...options,
     headers,
+    ...(apiKey ? { credentials: "omit" } : {}),
   });
 
   // Re-authenticate if session expired
-  if (response.status === 403) {
+  if (!apiKey && response.status === 403) {
     await cookies.dropCookie(id, session);
     await ensureAuth(id);
     applyCookie(headers, await cookies.cookieForRequest(id, session));
@@ -234,14 +237,15 @@ export async function qbClearSession(instanceId?: string): Promise<void> {
 
 /**
  * Health-probe variant used by the polling health hook. Unlike the form-driven
- * Test Connection flow (which POSTs to /auth/login on every check), this reuses
- * the cached SID via qbRequest so the probe doesn't:
+ * Test Connection flow with a password, this reuses the cached SID via
+ * qbRequest so the probe doesn't:
  *   • create parallel sessions that race against the app's own qbLogin cookie
  *   • count against qBittorrent's brute-force lockout (5 failed logins / min)
  *     when a transient network blip flips one probe into a "Fails." response
  * If the cached session is missing or expired, qbRequest's 403 recovery does
  * exactly one re-login — same as a real API call — so a genuinely-broken
- * credential still surfaces as auth_failed.
+ * credential still surfaces as auth_failed. API keys are validated directly
+ * against /app/version without opening a session.
  */
 export async function qbHealthCheck(
   instanceId: string,
@@ -251,8 +255,10 @@ export async function qbHealthCheck(
     if (typeof version === "string" && version.length > 0) return "ok";
     return "offline";
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes("authentication failed") || msg.includes(": 403")) {
+    if (
+      (err instanceof QbHttpError && (err.status === 401 || err.status === 403)) ||
+      (err instanceof Error && err.message === "qBittorrent authentication failed")
+    ) {
       return "auth_failed";
     }
     return "offline";

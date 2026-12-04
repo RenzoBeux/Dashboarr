@@ -80,7 +80,10 @@ function applyAuth(
 ): Record<string, string> | undefined {
   const { id } = config;
   if (id === "qbittorrent") {
-    // cookie-based — qbittorrent.ts handles it
+    // The key authenticates each request. Legacy login with a session cookie
+    // stays in qbittorrent.ts.
+    const apiKey = config.apiKey?.trim();
+    if (apiKey) headers.set("Authorization", `Bearer ${apiKey}`);
     return;
   }
   if (id === "sabnzbd" || id === "jackett") {

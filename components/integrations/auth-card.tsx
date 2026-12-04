@@ -69,6 +69,16 @@ export function AuthCard({
   const hint = entry.apiKeyHint ? (
     <Text className="text-zinc-600 text-xs">Find it in {entry.apiKeyHint}</Text>
   ) : null;
+  const apiKeyField = (
+    <TextInput
+      label={entry.optionalApiKey ? "API Key (optional)" : "API Key"}
+      placeholder="Enter API key"
+      value={apiKey}
+      onChangeText={onApiKeyChange}
+      secureTextEntry
+      revealable
+    />
+  );
 
   let fields: ReactNode;
   if (signInMode === "plex") {
@@ -138,20 +148,21 @@ export function AuthCard({
             password services with no guidance at all — and those are exactly
             the ones where the right credential is not obvious (Pi-hole wants
             an application password, not the web password). */}
-        {hint}
+        {entry.optionalApiKey ? (
+          <View className="gap-1.5">
+            {apiKeyField}
+            {hint}
+            <Text className="text-zinc-600 text-xs">
+              Requires qBittorrent 5.2 or newer. Leave blank to use your username and password.
+            </Text>
+          </View>
+        ) : hint}
       </View>
     );
   } else {
     fields = (
       <View className="gap-1.5">
-        <TextInput
-          label="API Key"
-          placeholder="Enter API key"
-          value={apiKey}
-          onChangeText={onApiKeyChange}
-          secureTextEntry
-          revealable
-        />
+        {apiKeyField}
         {hint}
       </View>
     );

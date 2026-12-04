@@ -57,6 +57,8 @@ export interface ServiceCatalogEntry {
    * `secretsShapeFor` caller stay exactly as they were. See lib/seerr-auth.ts.
    */
   signIn?: "seerr";
+  /** An optional API key that takes precedence over the login fields. */
+  optionalApiKey?: true;
   /** Where to find the key in the service's own UI. Omitted when unverified. */
   apiKeyHint?: string;
 }
@@ -68,6 +70,8 @@ export const SERVICE_CATALOG: Record<ServiceId, ServiceCatalogEntry> = {
     tagline: "Torrent client",
     keywords: ["qbit", "qb", "torrent"],
     authShape: "userPass",
+    optionalApiKey: true,
+    apiKeyHint: "Preferences > WebUI > API Key",
   },
   rtorrent: {
     category: "downloads",
