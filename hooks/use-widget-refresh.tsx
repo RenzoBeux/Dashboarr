@@ -7,6 +7,7 @@ import { fetchAgenda } from "@/widgets/fetch-agenda";
 import { CalendarWidget } from "@/widgets/calendar-widget";
 import { resolveScheme } from "@/widgets/widget-task-handler";
 import { WIDGET_NAME } from "@/widgets/widget-config";
+import { subscribeToWidgetSources } from "@/widgets/widget-sources";
 import { publishIosWidgetSnapshot } from "@/widgets/ios-widget";
 
 // Keeps any placed home-screen widget fresh while the app is used: pushes an
@@ -77,6 +78,8 @@ export function useWidgetRefresh() {
       if (Array.isArray(key) && isCalendarQueryKey(key)) schedule();
     });
 
+    const unsubscribeSources = subscribeToWidgetSources(schedule);
+
     const appStateSub = AppState.addEventListener("change", (status) => {
       // Debounce covers the concurrent evaluateHomeNetwork() on resume, so the
       // pushed data reflects the correct home/away URL posture.
@@ -85,6 +88,7 @@ export function useWidgetRefresh() {
 
     return () => {
       unsub();
+      unsubscribeSources();
       appStateSub.remove();
       if (timer.current) clearTimeout(timer.current);
     };

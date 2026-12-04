@@ -12,13 +12,12 @@ import {
 import type { RadarrMovie, SonarrCalendarEntry } from "@/lib/types";
 import {
   DAYS_AHEAD,
-  INCLUDE_RADARR,
-  INCLUDE_SONARR,
   INCLUDE_UNMONITORED,
   LAST_AGENDA_KEY,
   MAX_ITEMS,
   RADARR_RELEASE_TYPE,
 } from "@/widgets/widget-config";
+import { getWidgetSources } from "@/widgets/widget-sources";
 
 export type WidgetState =
   | "ok"
@@ -36,8 +35,31 @@ export interface WidgetViewModel {
   partial?: boolean;
 }
 
-function readLastAgenda(): AgendaItem[] {
-  return getJSON<AgendaItem[]>(LAST_AGENDA_KEY) ?? [];
+interface CachedAgenda {
+  sourceKey: string;
+  items: AgendaItem[];
+}
+
+function readLastAgenda(sourceKey: string | undefined): AgendaItem[] {
+  const cached = getJSON<CachedAgenda>(LAST_AGENDA_KEY);
+  return cached && cached.sourceKey === sourceKey ? cached.items : [];
+}
+
+function resolveSources() {
+  const store = useConfigStore.getState();
+  const selected = store.demoMode ? { sonarr: "all", radarr: "all" } : getWidgetSources();
+  const sonarr = store.getEnabledInstances("sonarr").filter(
+    (instance) => selected.sonarr === "all" || selected.sonarr.includes(instance.id),
+  );
+  const radarr = store.getEnabledInstances("radarr").filter(
+    (instance) => selected.radarr === "all" || selected.radarr.includes(instance.id),
+  );
+  const sourceKey = JSON.stringify([
+    store.demoMode === true,
+    sonarr.map((instance) => instance.id).sort(),
+    radarr.map((instance) => instance.id).sort(),
+  ]);
+  return { sonarr, radarr, sourceKey };
 }
 
 /**
@@ -55,6 +77,7 @@ function readLastAgenda(): AgendaItem[] {
  * detection — Android restricts it and it would weaken the guard.
  */
 export async function fetchAgenda(): Promise<WidgetViewModel> {
+  let sourceKey: string | undefined;
   try {
     if (!useConfigStore.getState().hydrated) {
       await useConfigStore.getState().hydrate();
@@ -71,12 +94,8 @@ export async function fetchAgenda(): Promise<WidgetViewModel> {
       store.setNetworkAwayFromHome(false);
     }
 
-    const sonarrInsts = INCLUDE_SONARR
-      ? store.getEnabledInstances("sonarr")
-      : [];
-    const radarrInsts = INCLUDE_RADARR
-      ? store.getEnabledInstances("radarr")
-      : [];
+    const { sonarr: sonarrInsts, radarr: radarrInsts, sourceKey: key } = resolveSources();
+    sourceKey = key;
 
     if (sonarrInsts.length === 0 && radarrInsts.length === 0) {
       return { state: "not_configured", items: [] };
@@ -109,6 +128,10 @@ export async function fetchAgenda(): Promise<WidgetViewModel> {
       ),
     ]);
 
+    // A selection or an enabled integration can change while the requests run.
+    // Publish the new selection's agenda instead of reviving old rows.
+    if (resolveSources().sourceKey !== sourceKey) return fetchAgenda();
+
     const sonarr: InstanceCalendar<SonarrCalendarEntry>[] = [];
     reachableSonarr.forEach((inst, idx) => {
       const r = sonarrSettled[idx];
@@ -127,7 +150,7 @@ export async function fetchAgenda(): Promise<WidgetViewModel> {
     // Every reachable instance failed → keep the last-known agenda rather than
     // blanking the widget on a transient blip.
     if (sonarr.length === 0 && radarr.length === 0) {
-      return { state: "error", items: readLastAgenda() };
+      return { state: "error", items: readLastAgenda(sourceKey) };
     }
 
     const items = buildAgenda({
@@ -141,9 +164,9 @@ export async function fetchAgenda(): Promise<WidgetViewModel> {
     const partial =
       sonarr.length < sonarrInsts.length || radarr.length < radarrInsts.length;
 
-    setJSON(LAST_AGENDA_KEY, items);
+    if (!store.demoMode) setJSON(LAST_AGENDA_KEY, { sourceKey, items });
     return { state: items.length ? "ok" : "empty", items, partial };
   } catch {
-    return { state: "error", items: readLastAgenda() };
+    return { state: "error", items: readLastAgenda(sourceKey) };
   }
 }
