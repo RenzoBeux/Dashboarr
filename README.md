@@ -42,7 +42,15 @@ Dashboarr is a native mobile app (Android & iOS) that connects directly to your 
 
 > **New here?** The [user guide](https://renzobeux.github.io/Dashboarr/guide.html) walks through a first-time setup, and the [FAQ](https://renzobeux.github.io/Dashboarr/#faq) covers the questions that come up most often.
 
-**Supported services:**
+## Screenshots
+
+<p align="center">
+  <img src="assets/screenshots/dashboard.webp" width="220" alt="Dashboard with server health, transfer speeds, and active downloads" />
+  <img src="assets/screenshots/calendar.webp" width="220" alt="Full month calendar and the selected TV release" />
+  <img src="assets/screenshots/movies.webp" width="220" alt="Radarr movie queue with download progress and quality labels" />
+</p>
+
+## Supported services
 
 | Service | What you can do |
 |---|---|
