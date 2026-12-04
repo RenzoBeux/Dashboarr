@@ -3095,7 +3095,7 @@ async function restoreConfig(payload: ExportPayload): Promise<void> {
     );
     await persistRestore([...secretChanges, ...backend.changes], entries, cleanup, () => {
       useConfigStore.setState(next);
-    reconcileWidgetSources(serviceInstances);
+      reconcileWidgetSources(serviceInstances);
       backend.apply();
       // A reused ID may now carry other credentials, and a removed one none.
       resetInstanceSessions(allPreviousIds);

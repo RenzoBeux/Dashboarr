@@ -163,17 +163,16 @@ describe("widget sources", () => {
     mockRadarr.mockRejectedValue(new Error("502"));
     expect((await fetchAgenda()).items.map((item) => item.id)).toEqual(["ep-s1-1"]);
   });
-});
 
+  it("clears the pre-selection cache and prunes only missing source IDs", () => {
+    mockStorage.set("widget.calendar.lastAgenda", [episode]);
+    discardLegacyWidgetAgenda();
+    expect(mockStorage.has("widget.calendar.lastAgenda")).toBe(false);
 
-it("clears the pre-selection cache and prunes only missing source IDs", () => {
-  mockStorage.set("widget.calendar.lastAgenda", [episode]);
-  discardLegacyWidgetAgenda();
-  expect(mockStorage.has("widget.calendar.lastAgenda")).toBe(false);
-
-  setWidgetSource("sonarr", ["deleted", "disabled"]);
-  reconcileWidgetSources({ sonarr: [{ id: "disabled" }], radarr: [] });
-  expect(getWidgetSources()).toEqual({ sonarr: ["disabled"], radarr: "all" });
-  reconcileWidgetSources({ sonarr: [], radarr: [] });
-  expect(getWidgetSources()).toEqual({ sonarr: [], radarr: "all" });
+    setWidgetSource("sonarr", ["deleted", "disabled"]);
+    reconcileWidgetSources({ sonarr: [{ id: "disabled" }], radarr: [] });
+    expect(getWidgetSources()).toEqual({ sonarr: ["disabled"], radarr: "all" });
+    reconcileWidgetSources({ sonarr: [], radarr: [] });
+    expect(getWidgetSources()).toEqual({ sonarr: [], radarr: "all" });
+  });
 });
