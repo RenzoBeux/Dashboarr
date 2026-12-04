@@ -31,10 +31,11 @@ import {
 } from "@/lib/utils";
 import { getCalendar as getSonarrCalendar } from "@/services/sonarr-api";
 import { getCalendar as getRadarrCalendar } from "@/services/radarr-api";
-import { CalendarDayEvents } from "@/components/common/calendar-day-events";
+import { CalendarDayEvents, useCalendarSeasonRows } from "@/components/common/calendar-day-events";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
 import { isSeasonPremiere, PREMIERE_BADGE } from "@/lib/season-premiere";
 import { CardHeaderLink } from "@/components/dashboard/card-header-link";
+import type { CalendarDisplayRow } from "@/lib/calendar-season-premieres";
 import { pickRadarrDate } from "@/lib/calendar-agenda";
 import {
   radarrBarKind,
@@ -169,7 +170,8 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
     });
   }
 
-  const grouped = groupBy(items, (item) => item.date, {
+  const rows = useCalendarSeasonRows(items, (item) => item.kind === "episode" ? item.entry : undefined);
+  const grouped = groupBy(rows, (row) => "premiere" in row ? row.premiere.date : row.item.date, {
     sortKeys: (a, b) => a.localeCompare(b),
     sortItems: (a, b) => titleOf(a).localeCompare(titleOf(b)),
   });
@@ -177,8 +179,8 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
   const noSources = !showSonarr && !showRadarr;
   const noServicesEnabled = !sonarrEnabled && !radarrEnabled;
 
-  const headerCount = items.length;
-  const headerNoun = headerCount === 1 ? "release" : "releases";
+  const headerCount = rows.length;
+  const headerNoun = headerCount === 1 ? "event" : "events";
 
   // The no-sources misconfiguration hint stays visible so the user can find
   // their way back to the widget settings.
@@ -231,8 +233,10 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
                 {relativeDate(date)}
               </Text>
               <CalendarDayEvents
-                items={entries}
-                getEpisode={(item) => item.kind === "episode" ? item.entry : undefined}
+                items={items}
+                rows={entries}
+                downloadingKeys={downloadingKeys}
+                heldKeys={heldKeys}
               >
                 {(item) =>
                   item.kind === "episode" ? (
@@ -295,8 +299,9 @@ function CalendarSkeleton() {
   );
 }
 
-function titleOf(item: CalendarItem): string {
-  return item.kind === "episode" ? item.entry.series.title : item.movie.title;
+function titleOf(row: CalendarDisplayRow<CalendarItem>): string {
+  if ("premiere" in row) return row.premiere.episodes[0].entry.series.title;
+  return row.item.kind === "episode" ? row.item.entry.series.title : row.item.movie.title;
 }
 
 function EpisodeRow({

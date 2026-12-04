@@ -35,7 +35,7 @@ import { useArrDownloadingKeys } from "@/hooks/use-arr-downloading-keys";
 import { useRefreshOnDownloadComplete } from "@/hooks/use-refresh-on-download-complete";
 import { useAttachedInstances } from "@/hooks/use-active-dashboard";
 import { usePullToRefresh } from "@/components/common/pull-to-refresh";
-import { CalendarDayEvents } from "@/components/common/calendar-day-events";
+import { CalendarDayEvents, useCalendarSeasonRows } from "@/components/common/calendar-day-events";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
 import {
   radarrBarKind,
@@ -610,11 +610,9 @@ function SelectedDayList({
 }) {
   const router = useRouter();
 
+  const rows = useCalendarSeasonRows(items, (item) => item.type === "episode" ? item.data : undefined);
   return (
-    <CalendarDayEvents
-      items={items}
-      getEpisode={(item) => item.type === "episode" ? item.data : undefined}
-    >
+    <CalendarDayEvents items={items} rows={rows} downloadingKeys={downloadingKeys} heldKeys={heldKeys}>
       {(item) =>
         item.type === "episode" ? (
           <EpisodeRow

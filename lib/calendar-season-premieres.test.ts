@@ -1,4 +1,5 @@
 import {
+  calendarSeasonStatus,
   collapseCalendarSeasonPremieres,
   findCalendarSeasonPremiereCandidates,
 } from "./calendar-season-premieres";
@@ -70,5 +71,21 @@ describe("same-day season premieres", () => {
     [episode(2), episode(3)],
   ])("leaves split, special, incomplete or non-premiere episodes independent (%#)", (...items) => {
     expect(findCalendarSeasonPremiereCandidates(items, getEpisode)).toEqual([]);
+  });
+});
+
+
+it("keeps a season purple when queued and uses held only when all queued episodes are held", () => {
+  const items = [episode(1, { total: 2 }), episode(2, { total: 2 })];
+  const [premiere] = findCalendarSeasonPremiereCandidates(items, getEpisode);
+  const queued = new Set(["regular:1", "regular:2"]);
+  expect(calendarSeasonStatus(premiere, queued, new Set(["regular:1"]))).toMatchObject({
+    downloading: true, held: false, barKind: "purple",
+  });
+  expect(calendarSeasonStatus(premiere, queued, queued)).toMatchObject({
+    downloading: true, held: true, barKind: "purple",
+  });
+  expect(calendarSeasonStatus(premiere, new Set(["4k:1"]), queued)).toMatchObject({
+    downloading: false, held: false,
   });
 });

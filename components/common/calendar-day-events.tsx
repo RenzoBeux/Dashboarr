@@ -3,28 +3,24 @@ import { View } from "react-native";
 import { useQueries } from "@tanstack/react-query";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
 import {
+  calendarSeasonStatus,
   collapseCalendarSeasonPremieres,
   findCalendarSeasonPremiereCandidates,
+  type CalendarDisplayRow,
   type CalendarSeasonPremiere,
   type CalendarSeasonSource,
 } from "@/lib/calendar-season-premieres";
+import { BAR_KIND_COLOR } from "@/lib/arr-poster-status";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import { lightHaptic } from "@/lib/haptics";
 import { PREMIERE_BADGE } from "@/lib/season-premiere";
 import type { SonarrCalendarEntry, SonarrSeries } from "@/lib/types";
 import { getSeriesById } from "@/services/sonarr-api";
 
-interface CalendarDayEventsProps<T> {
-  items: readonly T[];
-  getEpisode: (item: T) => SonarrCalendarEntry | undefined;
-  children: (item: T) => ReactElement;
-}
-
-export function CalendarDayEvents<T extends CalendarSeasonSource>({
-  items,
-  getEpisode,
-  children: renderItem,
-}: CalendarDayEventsProps<T>) {
+export function useCalendarSeasonRows<T extends CalendarSeasonSource>(
+  items: readonly T[],
+  getEpisode: (item: T) => SonarrCalendarEntry | undefined,
+): CalendarDisplayRow<T>[] {
   const candidates = findCalendarSeasonPremiereCandidates(items, getEpisode);
 
   // Sonarr's v3 calendar embeds a basic series resource. SeriesController
@@ -46,12 +42,31 @@ export function CalendarDayEvents<T extends CalendarSeasonSource>({
   details.forEach((result, index) => {
     if (result.data) seriesDetails.set(requests[index].seriesKey, result.data);
   });
-  const rows = collapseCalendarSeasonPremieres(items, candidates, seriesDetails);
+  return collapseCalendarSeasonPremieres(items, candidates, seriesDetails);
+}
+
+export function CalendarDayEvents<T>({
+  items,
+  rows,
+  downloadingKeys,
+  heldKeys,
+  children: renderItem,
+}: {
+  items: readonly T[];
+  rows: readonly CalendarDisplayRow<T>[];
+  downloadingKeys: ReadonlySet<string | number>;
+  heldKeys: ReadonlySet<string>;
+  children: (item: T) => ReactElement;
+}) {
 
   return (
     <View className="gap-2">
       {rows.map((row) => "premiere" in row ? (
-        <CalendarSeasonRow key={row.premiere.key} premiere={row.premiere}>
+        <CalendarSeasonRow
+          key={row.premiere.key}
+          premiere={row.premiere}
+          status={calendarSeasonStatus(row.premiere, downloadingKeys, heldKeys)}
+        >
           {() => row.premiere.episodes.map(({ index }) => renderItem(items[index]))}
         </CalendarSeasonRow>
       ) : renderItem(row.item))}
@@ -59,8 +74,9 @@ export function CalendarDayEvents<T extends CalendarSeasonSource>({
   );
 }
 
-function CalendarSeasonRow({ premiere, children }: {
+function CalendarSeasonRow({ premiere, status, children }: {
   premiere: CalendarSeasonPremiere;
+  status: ReturnType<typeof calendarSeasonStatus>;
   children: () => ReactElement[];
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -74,7 +90,10 @@ function CalendarSeasonRow({ premiere, children }: {
         title={series.title}
         subtitle={`Season ${seasonNumber} · Episodes 1–${episodes.length}`}
         badge={PREMIERE_BADGE}
-        hasFile={episodes.every(({ entry }) => entry.hasFile)}
+        hasFile={status.hasFile}
+        downloading={status.downloading}
+        held={status.held}
+        barColor={BAR_KIND_COLOR[status.barKind]}
         expanded={expanded}
         onPress={() => {
           lightHaptic();

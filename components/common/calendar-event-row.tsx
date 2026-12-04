@@ -222,15 +222,17 @@ export function CalendarEventRow({
               <Icon icon={action.icon} size={14} color="#d4d4d8" />
             )}
           </Pressable>
-        ) : expanded !== undefined ? (
-          <Icon icon={expanded ? ChevronUp : ChevronDown} size={18} color="#a1a1aa" />
         ) : (
-          /* Status badge — same color as the spine; check when downloaded. */
-          <View
-            className="w-7 h-7 rounded-full items-center justify-center"
-            style={{ backgroundColor: statusColor + "33" }}
-          >
-            <Icon icon={BadgeIcon} size={14} color={statusColor} />
+          <View className="flex-row items-center gap-2">
+            <View
+              className="w-7 h-7 rounded-full items-center justify-center"
+              style={{ backgroundColor: statusColor + "33" }}
+            >
+              <Icon icon={BadgeIcon} size={14} color={statusColor} />
+            </View>
+            {expanded !== undefined ? (
+              <Icon icon={expanded ? ChevronUp : ChevronDown} size={18} color="#a1a1aa" />
+            ) : null}
           </View>
         )}
       </View>

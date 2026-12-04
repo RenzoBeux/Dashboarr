@@ -1,3 +1,4 @@
+import { sonarrEpisodeBarKind } from "@/lib/arr-poster-status";
 import { isSeasonPremiere } from "@/lib/season-premiere";
 import type { SonarrCalendarEntry, SonarrSeries } from "@/lib/types";
 
@@ -14,6 +15,7 @@ interface PremiereEpisode {
 export interface CalendarSeasonPremiere {
   key: string;
   seriesKey: string;
+  date: string;
   instanceId: string;
   seriesId: number;
   seasonNumber: number;
@@ -49,6 +51,7 @@ export function findCalendarSeasonPremiereCandidates<T extends CalendarSeasonSou
     } else {
       candidates.set(key, {
         key,
+        date,
         seriesKey: JSON.stringify([instanceId, seriesId]),
         instanceId,
         seriesId,
@@ -68,7 +71,7 @@ export function findCalendarSeasonPremiereCandidates<T extends CalendarSeasonSou
   });
 }
 
-type CalendarDisplayRow<T> = { item: T } | { premiere: CalendarSeasonPremiere };
+export type CalendarDisplayRow<T> = { item: T } | { premiere: CalendarSeasonPremiere };
 
 export function collapseCalendarSeasonPremieres<T>(
   items: readonly T[],
@@ -93,4 +96,30 @@ export function collapseCalendarSeasonPremieres<T>(
     if (premiere) return [{ premiere }];
     return grouped.has(index) ? [] : [{ item }];
   });
+}
+
+export function calendarSeasonStatus(
+  premiere: CalendarSeasonPremiere,
+  downloadingKeys: ReadonlySet<string | number>,
+  heldKeys: ReadonlySet<string>,
+) {
+  let hasFile = true;
+  let downloading = false;
+  let allDownloadsHeld = true;
+  let monitored = false;
+  for (const { entry } of premiere.episodes) {
+    hasFile &&= entry.hasFile;
+    monitored ||= !entry.hasFile && entry.monitored;
+    const key = `${premiere.instanceId}:${entry.id}`;
+    if (downloadingKeys.has(key)) {
+      downloading = true;
+      allDownloadsHeld &&= heldKeys.has(key);
+    }
+  }
+  const barKind = sonarrEpisodeBarKind({
+    hasFile,
+    monitored,
+    airDateUtc: premiere.episodes[0].entry.airDateUtc,
+  }, downloading);
+  return { hasFile, downloading, held: downloading && allDownloadsHeld, barKind };
 }
