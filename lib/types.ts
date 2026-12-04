@@ -2488,6 +2488,13 @@ export interface GlancesNetItem {
   time_since_update: number;
 }
 
+export interface GlancesTemperature {
+  label: string;
+  value: number;
+  warning?: number | null;
+  critical?: number | null;
+}
+
 export interface GlancesGpuItem {
   key: string;
   gpu_id: string;

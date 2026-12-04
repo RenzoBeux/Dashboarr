@@ -9,6 +9,7 @@ import type {
   GlancesGpuItem,
   GlancesContainerItem,
   GlancesNetItem,
+  GlancesTemperature,
 } from "@/lib/types";
 
 // Per-instance routing: every function takes an optional `instanceId`.
@@ -220,4 +221,42 @@ export async function getContainers(instanceId?: string): Promise<GlancesContain
     if (e instanceof HttpError && e.status === 404) return [];
     throw e;
   }
+}
+
+export async function getTemperatures(instanceId?: string): Promise<GlancesTemperature[]> {
+  try {
+    const sensors = await serviceRequest<unknown>("glances", "/sensors", { instanceId });
+    if (!Array.isArray(sensors)) return [];
+    return sensors.filter((sensor): sensor is GlancesTemperature =>
+      sensor != null &&
+      (sensor.type === "temperature_core" || sensor.type === "temperature_hdd" ||
+        sensor.type === "SensorType.CPU_TEMP" || sensor.type === "SensorType.HDD_TEMP") &&
+      sensor.unit === "C" &&
+      typeof sensor.label === "string" && sensor.label.trim().length > 0 &&
+      Number.isFinite(sensor.value),
+    );
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 404) return [];
+    throw error;
+  }
+}
+
+export function cpuTemperature(sensors: GlancesTemperature[]): GlancesTemperature | undefined {
+  let hottestPackage: GlancesTemperature | undefined;
+  let hottestCore: GlancesTemperature | undefined;
+  for (const sensor of sensors) {
+    if (/^package id\s+\d+$/i.test(sensor.label)) {
+      if (!hottestPackage || sensor.value > hottestPackage.value) hottestPackage = sensor;
+    } else if (/^(core\s+\d+|cpu|cpu[_ ]thermal(?:\s+\d+)?|tdie|tctl)$/i.test(sensor.label)) {
+      if (!hottestCore || sensor.value > hottestCore.value) hottestCore = sensor;
+    }
+  }
+  return hottestPackage ?? hottestCore;
+}
+
+export function temperatureLevel({ value, warning, critical }: GlancesTemperature) {
+  // Some hardware reports 0 when a threshold isn't available.
+  if (typeof critical === "number" && Number.isFinite(critical) && critical > 0 && value >= critical) return "critical";
+  if (typeof warning === "number" && Number.isFinite(warning) && warning > 0 && value >= warning) return "warning";
+  return "normal";
 }

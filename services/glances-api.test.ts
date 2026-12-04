@@ -19,7 +19,16 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(async () => {}),
 }));
 
+jest.mock("@/lib/http-client", () => ({
+  ...jest.requireActual("@/lib/http-client"),
+  serviceRequest: jest.fn(),
+}));
+
+import { HttpError, serviceRequest } from "@/lib/http-client";
 import {
+  cpuTemperature,
+  getTemperatures,
+  temperatureLevel,
   diskIoRateMap,
   isVirtualInterface,
   normalizeDeviceName,
@@ -294,5 +303,48 @@ describe("diskIoRateMap", () => {
   it("creates no parent key for devices whose trailing digits are identity", () => {
     const rates = diskIoRateMap([diskio("md1"), diskio("dm-0"), diskio("zd16")]);
     expect([...rates.keys()].sort()).toEqual(["dm-0", "md1", "zd16"]);
+  });
+});
+
+
+describe("Glances temperatures", () => {
+  const request = jest.mocked(serviceRequest);
+
+  it("requests sensors from the instance and keeps only usable temperatures", async () => {
+    const cpu = { type: "temperature_core", unit: "C", label: "Package id 0", value: 45 };
+    const drive = { type: "temperature_hdd", unit: "C", label: "sda", value: 25 };
+    request.mockResolvedValueOnce([
+      cpu,
+      drive,
+      { type: "fan_speed", unit: "R", label: "fan1", value: 1200 },
+      { ...cpu, value: null },
+      { ...cpu, label: "" },
+    ]);
+    await expect(getTemperatures("server-2")).resolves.toEqual([cpu, drive]);
+    expect(request).toHaveBeenLastCalledWith("glances", "/sensors", { instanceId: "server-2" });
+  });
+
+  it("treats an unavailable plugin as empty and propagates other errors", async () => {
+    request.mockRejectedValueOnce(new HttpError(404, "Not found", "http://glances/sensors"));
+    await expect(getTemperatures()).resolves.toEqual([]);
+    const error = new HttpError(401, "Unauthorized", "http://glances/sensors");
+    request.mockRejectedValueOnce(error);
+    await expect(getTemperatures()).rejects.toBe(error);
+  });
+
+  it("prefers a package temperature and otherwise chooses the hottest CPU core", () => {
+    const core0 = { label: "Core 0", value: 45 };
+    const core1 = { label: "Core 1", value: 50 };
+    const drive = { label: "Composite", value: 60 };
+    const cpu = { label: "Package id 0", value: 44 };
+    expect(cpuTemperature([core0, core1, drive, cpu])).toBe(cpu);
+    expect(cpuTemperature([core0, core1, drive])).toBe(core1);
+    expect(cpuTemperature([drive])).toBeUndefined();
+  });
+
+  it("uses hardware thresholds when present", () => {
+    expect(temperatureLevel({ label: "CPU", value: 20, warning: 0 })).toBe("normal");
+    expect(temperatureLevel({ label: "CPU", value: 85, warning: 80, critical: 100 })).toBe("warning");
+    expect(temperatureLevel({ label: "CPU", value: 100, warning: 80, critical: 100 })).toBe("critical");
   });
 });
