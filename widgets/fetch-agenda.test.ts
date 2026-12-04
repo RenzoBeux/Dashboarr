@@ -26,6 +26,8 @@ jest.mock("@/lib/vpn", () => ({ detectVpnActive: () => false }));
 const mockStorage = new Map<string, unknown>();
 jest.mock("@/store/storage", () => ({
   getJSON: (key: string) => mockStorage.get(key),
+  getString: (key: string) => mockStorage.has(key) ? JSON.stringify(mockStorage.get(key)) : undefined,
+  deleteKey: (key: string) => { mockStorage.delete(key); },
   setJSON: (key: string, value: unknown) => { mockStorage.set(key, value); },
 }));
 jest.mock("@/services/sonarr-api", () => ({
@@ -35,7 +37,7 @@ jest.mock("@/services/radarr-api", () => ({
   getCalendar: (...args: unknown[]) => mockRadarr(...args),
 }));
 
-const { setWidgetSource } = require("@/widgets/widget-sources") as typeof import("@/widgets/widget-sources");
+const { discardLegacyWidgetAgenda, getWidgetSources, reconcileWidgetSources, setWidgetSource } = require("@/widgets/widget-sources") as typeof import("@/widgets/widget-sources");
 const { fetchAgenda } = require("@/widgets/fetch-agenda") as typeof import("@/widgets/fetch-agenda");
 
 function tomorrowNoon(): string {
@@ -161,4 +163,17 @@ describe("widget sources", () => {
     mockRadarr.mockRejectedValue(new Error("502"));
     expect((await fetchAgenda()).items.map((item) => item.id)).toEqual(["ep-s1-1"]);
   });
+});
+
+
+it("clears the pre-selection cache and prunes only missing source IDs", () => {
+  mockStorage.set("widget.calendar.lastAgenda", [episode]);
+  discardLegacyWidgetAgenda();
+  expect(mockStorage.has("widget.calendar.lastAgenda")).toBe(false);
+
+  setWidgetSource("sonarr", ["deleted", "disabled"]);
+  reconcileWidgetSources({ sonarr: [{ id: "disabled" }], radarr: [] });
+  expect(getWidgetSources()).toEqual({ sonarr: ["disabled"], radarr: "all" });
+  reconcileWidgetSources({ sonarr: [], radarr: [] });
+  expect(getWidgetSources()).toEqual({ sonarr: [], radarr: "all" });
 });

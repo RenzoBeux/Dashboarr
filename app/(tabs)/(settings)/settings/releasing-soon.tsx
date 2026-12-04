@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { BackHeader } from "@/components/common/back-header";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
@@ -6,11 +6,12 @@ import { InstancePickerRow } from "@/components/dashboard/widget-settings/instan
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { useEnabledInstances } from "@/hooks/use-instance-target";
 import { useConfigStore } from "@/store/config-store";
-import { getWidgetSources, setWidgetSource, type WidgetSources } from "@/widgets/widget-sources";
+import { getWidgetSources, setWidgetSource, subscribeToWidgetSources, type WidgetSources } from "@/widgets/widget-sources";
 
 export default function ReleasingSoonSettingsScreen() {
   const [sources, setSources] = useState(getWidgetSources);
   const demoMode = useConfigStore((state) => state.demoMode);
+  useEffect(() => subscribeToWidgetSources(() => setSources(getWidgetSources())), []);
 
   return (
     <ScreenWrapper>
@@ -22,19 +23,18 @@ export default function ReleasingSoonSettingsScreen() {
           title="Calendar sources"
           footer="These choices apply to every Releasing Soon widget on this device."
         >
-          <SourcePicker kind="sonarr" label="Sonarr" sources={sources} onChange={setSources} />
-          <SourcePicker kind="radarr" label="Radarr" sources={sources} onChange={setSources} />
+          <SourcePicker kind="sonarr" label="Sonarr" sources={sources} />
+          <SourcePicker kind="radarr" label="Radarr" sources={sources} />
         </SettingsGroup>
       )}
     </ScreenWrapper>
   );
 }
 
-function SourcePicker({ kind, label, sources, onChange }: {
+function SourcePicker({ kind, label, sources }: {
   kind: keyof WidgetSources;
   label: string;
   sources: WidgetSources;
-  onChange: (next: WidgetSources) => void;
 }) {
   const instances = useEnabledInstances(kind);
   const selection = sources[kind];
@@ -47,7 +47,7 @@ function SourcePicker({ kind, label, sources, onChange }: {
         label={label}
         scope="global"
         value={selection}
-        onChange={(value) => onChange(setWidgetSource(kind, value))}
+        onChange={(value) => setWidgetSource(kind, value)}
       />
       {noSelectedInstances ? (
         <Text className="text-xs text-zinc-400">The selected instances are unavailable. Choose another instance or All instances.</Text>
