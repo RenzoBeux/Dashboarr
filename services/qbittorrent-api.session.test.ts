@@ -2,7 +2,7 @@
 // for the previous settings hand its session to the new ones.
 const mockKeychain = new Map<string, string>();
 const mockPlatform = { OS: "android" };
-const mockConfig = { url: "http://old.local", username: "admin" };
+const mockConfig = { url: "http://old.local", username: "admin", apiKey: "" };
 
 jest.mock("react-native", () => ({
   Platform: {
@@ -21,9 +21,9 @@ jest.mock("@/store/config-store", () => ({
       demoMode: false,
       getActiveInstanceId: () => "qb-1",
       getInstance: (_kind: string, id: string) => ({ id, enabled: true }),
-      getMergedHeaders: () => ({}),
+      getMergedHeaders: () => ({ Authorization: "Basic proxy", Cookie: "SID=proxy", "X-Proxy": "extra" }),
       instanceSecrets: {
-        "qb-1": { username: mockConfig.username, password: "secret" },
+        "qb-1": { username: mockConfig.username, password: "secret", apiKey: mockConfig.apiKey },
         "qb-2": { username: mockConfig.username, password: "secret" },
       },
     }),
@@ -39,7 +39,7 @@ jest.mock("@/store/storage", () => ({
   }),
 }));
 
-import { getSpeedLimitsMode } from "@/services/qbittorrent-api";
+import { getSpeedLimitsMode, pauseTorrents } from "@/services/qbittorrent-api";
 import { resetInstanceSessions } from "@/lib/session-registry";
 
 function response(status: number, body: string, setCookie?: string) {
@@ -151,5 +151,49 @@ describe("qBittorrent session after a restore", () => {
     await expect(oldRequest).rejects.toThrow();
     expect(logins[1]).toBe("new-user");
     expect(sidsUsed).toEqual(["new-user-sid", "new-user-sid"]);
+  });
+});
+
+describe("qBittorrent API key authentication", () => {
+  const originalFetch = global.fetch;
+
+  beforeEach(() => {
+    mockConfig.url = "http://qb.local/qbt";
+    mockConfig.apiKey = "  qbt_example  ";
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    mockConfig.apiKey = "";
+  });
+
+  it("sends the key on reads and writes without logging in or sending cookies", async () => {
+    const fetchSpy = jest.fn().mockImplementation(async (_url, init?: RequestInit) =>
+      init?.method === "POST" ? response(204, "") : response(200, "0"),
+    );
+    global.fetch = fetchSpy;
+
+    await expect(getSpeedLimitsMode("qb-1")).resolves.toBe(false);
+    await pauseTorrents(["hash"], "qb-1");
+
+    expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+      "http://qb.local/qbt/api/v2/transfer/speedLimitsMode",
+      "http://qb.local/qbt/api/v2/torrents/stop",
+    ]);
+    for (const [, init] of fetchSpy.mock.calls) {
+      const headers = new Headers(init.headers);
+      expect(headers.get("Authorization")).toBe("Bearer qbt_example");
+      expect(headers.get("X-Proxy")).toBe("extra");
+      expect(headers.has("Cookie")).toBe(false);
+      expect(init.credentials).toBe("omit");
+    }
+  });
+
+  it("surfaces a rejected key without retrying with a password", async () => {
+    const fetchSpy = jest.fn().mockResolvedValue(response(403, "Forbidden"));
+    global.fetch = fetchSpy;
+
+    await expect(getSpeedLimitsMode("qb-1")).rejects.toMatchObject({ status: 403 });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

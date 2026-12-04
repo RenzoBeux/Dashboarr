@@ -214,11 +214,10 @@ export function useServiceHealth() {
                     status: "offline",
                   };
                 }
-                // qBittorrent routes through its own session-aware probe so the
-                // poll doesn't POST /auth/login every cycle — that was racing
-                // with the app's qbLogin cookie cache and tripping qBT's
-                // brute-force lockout on transient hiccups (see #105, #106).
-                if (id === "qbittorrent") {
+                // Password auth uses the cached session so the poll doesn't
+                // POST /auth/login every cycle (#105, #106). API keys share the
+                // stateless version check used by Test Connection below.
+                if (id === "qbittorrent" && !instanceSecrets[inst.id]?.apiKey?.trim()) {
                   const start = Date.now();
                   const status = await qbHealthCheck(inst.id);
                   return {

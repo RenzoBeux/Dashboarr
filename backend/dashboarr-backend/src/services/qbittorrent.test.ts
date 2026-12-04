@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { extractSessionCookie, interpretLoginResponse } from "./qbittorrent.js";
+import { extractSessionCookie, getQbTorrents, interpretLoginResponse } from "./qbittorrent.js";
+import type { StoredServiceConfig } from "../db/repos/config.js";
 
 // The real Set-Cookie a qBittorrent 5.2.x instance returned (issue #246).
 const QBT_5_2 =
@@ -75,4 +76,40 @@ test("interpretLoginResponse: unexpected body but valid cookie -> ok (cookie aut
     kind: "ok",
     cookie: QBT_5_2_PAIR,
   });
+});
+
+const config: StoredServiceConfig = {
+  id: "qbittorrent",
+  enabled: true,
+  name: "qBittorrent",
+  localUrl: "http://qb.local/qbt",
+  remoteUrl: "",
+  useRemote: false,
+  apiKey: "qbt_example",
+  username: "admin",
+  password: "secret",
+  wolMac: null,
+  pollMs: null,
+  rpcPath: null,
+  updatedAt: 0,
+};
+
+test("getQbTorrents uses bearer auth without sending a login request", async (t) => {
+  const torrents = [{ hash: "hash", name: "Example", state: "downloading", category: "" }];
+  const request = t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "http://qb.local/qbt/api/v2/torrents/info");
+    assert.equal(new Headers(options.headers).get("Authorization"), "Bearer qbt_example");
+    assert.equal(new Headers(options.headers).get("Cookie"), null);
+    return Response.json(torrents);
+  });
+
+  assert.deepEqual(await getQbTorrents(config), torrents);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+test("getQbTorrents surfaces a rejected key without falling back to login", async (t) => {
+  const request = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 403 }));
+
+  await assert.rejects(getQbTorrents(config), { status: 403 });
+  assert.equal(request.mock.callCount(), 1);
 });

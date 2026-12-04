@@ -198,6 +198,7 @@ export function ServiceEditor({
   // two sets differ. See the warning on ServiceAuthShape in lib/service-catalog.ts.
   const catalogEntry = SERVICE_CATALOG[serviceId];
   const usesUserPass = secretsShapeFor(catalogEntry.authShape) === "userPass";
+  const hasOptionalApiKey = catalogEntry.optionalApiKey === true;
   // Seerr's session modes (#332) reuse the same four secret slots, so the
   // catalog shape stays apiKey while the FIELDS follow the picked mode:
   // Jellyfin/Emby and email sign-in edit username + password, Plex and the
@@ -207,6 +208,8 @@ export function ServiceEditor({
   const modeUsesUserPass =
     showsSignIn && (authMode === "local" || authMode === "mediaServer");
   const credsUseUserPass = usesUserPass || modeUsesUserPass;
+  const credsUseApiKey = !credsUseUserPass || hasOptionalApiKey;
+  const normalizedApiKey = hasOptionalApiKey ? apiKey.trim() : apiKey;
   // Which sign-in methods this Seerr offers, read from the anonymous
   // /settings/public on whichever form URL is filled in. A failed read offers
   // every mode; the current mode is always kept so a proxy hiccup can never
@@ -236,11 +239,12 @@ export function ServiceEditor({
   //      add from the user's perspective.
   // Re-configuring an already-set-up instance (URL or creds present) won't
   // trigger the prompt — the snapshot stays false through the session.
-  const [wasInitiallyUnconfigured] = useState(() =>
-    isBlankInstance(config, secrets, credsUseUserPass),
+  const isBlank = isBlankInstance(
+    config,
+    secrets,
+    credsUseUserPass && !(hasOptionalApiKey && secrets.apiKey?.trim()),
   );
-
-  const isBlank = isBlankInstance(config, secrets, credsUseUserPass);
+  const [wasInitiallyUnconfigured] = useState(isBlank);
 
   // Live equivalent of the snapshot above. `handleAdd` writes the new instance
   // to the store before navigating here, so backing out of one you never filled
@@ -269,9 +273,12 @@ export function ServiceEditor({
   const savedHeadersJson = JSON.stringify(secrets.customHeaders ?? {});
 
   const savedSignInMode = seerrAuthMode(config);
-  const credsDirty = credsUseUserPass
-    ? username !== (secrets.username ?? "") || password !== (secrets.password ?? "")
-    : apiKey !== (secrets.apiKey ?? "");
+  const userPassDirty =
+    credsUseUserPass &&
+    (username !== (secrets.username ?? "") || password !== (secrets.password ?? ""));
+  const savedApiKey = secrets.apiKey ?? "";
+  const apiKeyDirty = credsUseApiKey && normalizedApiKey !== (hasOptionalApiKey ? savedApiKey.trim() : savedApiKey);
+  const credsDirty = userPassDirty || apiKeyDirty;
   // Everything the connection probe and the session depend on. Test passes
   // the instance id only while this is false, so a saved instance is probed
   // as itself (its live session validated, not logged out from under it),
@@ -511,6 +518,7 @@ export function ServiceEditor({
         await updateInstanceSecrets(instanceId, {
           username,
           password,
+          ...(hasOptionalApiKey ? { apiKey: normalizedApiKey } : {}),
           customHeaders,
         });
       } else {
@@ -543,6 +551,7 @@ export function ServiceEditor({
     // it or every request keeps sending a token for the old password.
     if (serviceId === "qbittorrent") {
       await qbClearSession(instanceId);
+      if (apiKeyDirty) void queryClient.invalidateQueries({ queryKey: ["serviceHealth"] });
     }
     if (serviceId === "deluge") {
       delugeClearSession(instanceId);
@@ -572,9 +581,9 @@ export function ServiceEditor({
     // and the hint that widgets are added separately.
     if ((isNew || wasInitiallyUnconfigured) && !promptShown) {
       const hasUrl = normLocal.length > 0 || normRemote.length > 0;
-      const hasCreds = credsUseUserPass
-        ? username.length > 0 || password.length > 0
-        : apiKey.length > 0;
+      const hasCreds =
+        (credsUseUserPass && (username.length > 0 || password.length > 0)) ||
+        (credsUseApiKey && normalizedApiKey.length > 0);
       if (hasUrl && hasCreds) {
         setPromptShown(true);
         flow.open("addToDashboards");
@@ -654,7 +663,7 @@ export function ServiceEditor({
     if (showsSignIn) forgetSeerrLoginFailures(instanceId);
     const result = await testServiceConnection(serviceId, {
       url: testUrl,
-      apiKey,
+      apiKey: normalizedApiKey,
       username,
       password,
       customHeaders,

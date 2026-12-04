@@ -13,6 +13,7 @@ import type { ServiceId } from "@/lib/constants";
 import type { PiholeAuthResponse } from "@/lib/types";
 import { buildUrl } from "@/lib/url-builder";
 import { applyMediaServerAuth } from "@/lib/media-server-config";
+import { versionAtLeast } from "@/lib/version-compare";
 import { getDemoResponse } from "@/lib/demo-data";
 import {
   isPrivateUrl,
@@ -580,8 +581,8 @@ export async function serviceRequest<T>(
 
   // Inject auth headers based on service type
   if (serviceId === "qbittorrent") {
-    // qBittorrent uses cookie-based auth — handled by the cookie jar
-    // The login function must be called first to establish the session
+    // qBittorrent's Web API calls go through qbRequest, which handles both
+    // bearer keys and cookie sessions.
   } else if (
     serviceId === "sabnzbd" ||
     serviceId === "jackett" ||
@@ -1567,6 +1568,26 @@ async function runConnectionProbe(
 
   switch (serviceId) {
     case "qbittorrent": {
+      const key = apiKey.trim();
+      if (key) {
+        const url = buildUrl(baseUrl, defaults.apiBasePath, "/app/version");
+        const headers = makeHeaders({ Authorization: `Bearer ${key}` });
+        headers.delete("Cookie");
+        const res = await fetch(url, { method: "GET", headers, credentials: "omit", signal });
+        if (res.status === 401 || res.status === 403) {
+          return { kind: "auth_failed", message: "Invalid API key or qBittorrent older than 5.2" };
+        }
+        if (!res.ok) return { kind: "unreachable", message: `Unexpected status ${res.status}` };
+        const version = (await res.text()).trim();
+        if (!/^v?\d+\.\d+\.\d+/.test(version)) {
+          return { kind: "unreachable", message: "Unexpected qBittorrent version response" };
+        }
+        if (!versionAtLeast(version, "5.2.0")) {
+          return { kind: "auth_failed", message: "API keys require qBittorrent 5.2 or newer" };
+        }
+        return { kind: "ok" };
+      }
+
       // Cookie-session auth. Older qBittorrent replies 200 with body "Ok." on
       // success and "Fails." on bad creds; qBittorrent 5.2.0+ replies 204 No
       // Content (empty body) on success — changelog "WEBAPI: Send 204 when

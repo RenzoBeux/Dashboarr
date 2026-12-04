@@ -137,7 +137,9 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
   const defaults = SERVICE_DEFAULTS[kind];
   const isSeerr = entry.signIn === "seerr";
   const mode = seerrAuthMode(instance);
-  const showApiKey = isSeerr ? mode === "apiKey" || mode === "plex" : entry.authShape === "apiKey";
+  const showApiKey = isSeerr
+    ? mode === "apiKey" || mode === "plex"
+    : entry.authShape === "apiKey" || entry.optionalApiKey;
   const showUserPass = isSeerr ? mode === "mediaServer" || mode === "local" : entry.authShape !== "apiKey";
   const showUsername = showUserPass && (isSeerr || entry.authShape === "userPass");
 
@@ -186,12 +188,15 @@ export function InstanceForm({ kind, instance, secrets, onChange, onSecrets, onS
       {showApiKey ? (
         <>
           <SecretInput
-            label={isSeerr && mode === "plex" ? "Plex token" : entry.oauth === "plex" ? "Plex token" : "API key"}
+            label={(isSeerr && mode === "plex") || entry.oauth === "plex" ? "Plex token" : entry.optionalApiKey ? "API key (optional)" : "API key"}
             value={secrets?.apiKey ?? ""}
             autoComplete="off"
             onChange={(v) => onSecrets({ apiKey: v })}
           />
           {entry.apiKeyHint ? <p className="muted small">Where to find it: {entry.apiKeyHint}</p> : null}
+          {entry.optionalApiKey ? (
+            <p className="muted small">Requires qBittorrent 5.2 or newer. Leave blank to use your username and password.</p>
+          ) : null}
         </>
       ) : null}
       {showUsername ? (

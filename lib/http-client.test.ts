@@ -943,6 +943,65 @@ describe("testServiceConnection — auth-proxy detection (#239)", () => {
   });
 });
 
+describe("testServiceConnection — qBittorrent API key", () => {
+  let originalFetch: typeof global.fetch;
+  let fetchSpy: jest.Mock;
+  const input = {
+    url: "http://qb.local/qbt",
+    apiKey: "  qbt_example  ",
+    username: "admin",
+    password: "secret",
+    customHeaders: { Authorization: "Basic proxy", Cookie: "SID=previous", "X-Proxy": "extra" },
+  };
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    fetchSpy = fetchMock();
+    global.fetch = fetchSpy;
+    mockStateRef.current = makeState();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("probes the version with only the bearer key as its credential", async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 200, text: async () => "v5.2.0" });
+    await expect(testServiceConnection("qbittorrent", input)).resolves.toMatchObject({ kind: "ok" });
+
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("http://qb.local/qbt/api/v2/app/version");
+    expect(init).toMatchObject({ method: "GET", credentials: "omit" });
+    expect(init.headers.get("Authorization")).toBe("Bearer qbt_example");
+    expect(init.headers.get("X-Proxy")).toBe("extra");
+    expect(init.headers.has("Cookie")).toBe(false);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { status: 401, body: "Unauthorized", kind: "auth_failed" },
+    { status: 403, body: "Forbidden", kind: "auth_failed" },
+    { status: 200, body: "v5.1.4", kind: "auth_failed" },
+    { status: 200, body: "<html>proxy sign in</html>", kind: "unreachable" },
+  ])("classifies status $status with body $body as $kind", async ({ status, body, kind }) => {
+    fetchSpy.mockResolvedValueOnce({ ok: status === 200, status, text: async () => body });
+    await expect(testServiceConnection("qbittorrent", input)).resolves.toMatchObject({ kind });
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the existing password login when the key is blank", async () => {
+    fetchSpy.mockResolvedValueOnce({ ok: true, status: 204 });
+    await expect(testServiceConnection("qbittorrent", {
+      ...input,
+      apiKey: " ",
+    })).resolves.toMatchObject({ kind: "ok" });
+    expect(fetchSpy).toHaveBeenCalledWith(
+      "http://qb.local/qbt/api/v2/auth/login",
+      expect.objectContaining({ method: "POST", body: "username=admin&password=secret" }),
+    );
+  });
+});
+
 describe("testServiceConnection — TLS hint on transport failure", () => {
   let originalFetch: typeof global.fetch;
   let fetchSpy: jest.Mock;

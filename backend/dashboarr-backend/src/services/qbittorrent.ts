@@ -1,6 +1,6 @@
 import type { StoredServiceConfig } from "../db/repos/config.js";
 import { SERVICE_API_BASE } from "../types.js";
-import { activeBaseUrl, buildUrl } from "./http.js";
+import { activeBaseUrl, buildUrl, serviceFetch } from "./http.js";
 
 // qBittorrent 5.0 renamed `pausedUP`/`pausedDL` to `stoppedUP`/`stoppedDL`.
 export type TorrentState =
@@ -119,6 +119,8 @@ async function ensureCookie(config: StoredServiceConfig): Promise<string> {
 }
 
 async function qbFetch<T>(config: StoredServiceConfig, path: string): Promise<T> {
+  if (config.apiKey?.trim()) return serviceFetch<T>(config, path);
+
   const base = activeBaseUrl(config);
   const apiBase = SERVICE_API_BASE.qbittorrent;
   const url = buildUrl(base, apiBase, path);
