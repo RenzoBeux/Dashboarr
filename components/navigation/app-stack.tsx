@@ -1,13 +1,14 @@
 import { useMemo, type ComponentProps } from "react";
 import { withLayoutContext } from "expo-router";
-import type { ParamListBase, StackNavigationState } from "@react-navigation/native";
+import type { ParamListBase, StackNavigationState } from "expo-router/react-navigation";
 import type {
   NativeStackNavigationEventMap,
   NativeStackNavigationOptions,
-} from "@react-navigation/native-stack";
-// Deep imports, pinned to expo-router ~6.0.23 (no `exports` map, so they
-// resolve under Metro and Jest alike). They are exactly what expo's own
-// <Stack> is built from; re-check both paths when upgrading expo-router.
+} from "expo-router/build/react-navigation/native-stack";
+// Deep imports into expo-router (no `exports` map, so they resolve under
+// Metro and Jest alike). They are exactly what expo's own <Stack> is built
+// from (build/layouts/StackClient); re-check both paths when upgrading
+// expo-router.
 import { createNativeStackNavigator } from "expo-router/build/fork/native-stack/createNativeStackNavigator";
 import { stackRouterOverride } from "expo-router/build/layouts/StackClient";
 import {

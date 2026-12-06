@@ -5,7 +5,7 @@ import type { ViewProps } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { cssInterop } from "nativewind";
 import { LinearGradient } from "expo-linear-gradient";
-import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { DemoBanner } from "@/components/common/demo-banner";
 import { HAS_GLASS_TAB_BAR } from "@/lib/glass";
 import { useAppTheme } from "@/hooks/use-app-theme";

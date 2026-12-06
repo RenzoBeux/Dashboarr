@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useNavigation } from "expo-router";
-import { usePreventRemove, type NavigationAction } from "@react-navigation/native";
+import { usePreventRemove, type NavigationAction } from "expo-router/react-navigation";
 import * as Haptics from "expo-haptics";
 import { useModalFlow } from "@/hooks/use-modal-flow";
 

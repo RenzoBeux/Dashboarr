@@ -1,3 +1,8 @@
+// Mirror metro.config.js: the app keeps React Native's fetch (see the comment
+// there). Set here so every Jest worker inherits it before expo's runtime
+// decides which fetch to install.
+process.env.EXPO_PUBLIC_USE_RN_FETCH ??= "1";
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: "jest-expo",

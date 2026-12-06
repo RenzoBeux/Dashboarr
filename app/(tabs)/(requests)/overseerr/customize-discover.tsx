@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
 import { useNavigation, useRouter } from "expo-router";
-import { usePreventRemove } from "@react-navigation/native";
+import { usePreventRemove } from "expo-router/react-navigation";
 import * as Haptics from "expo-haptics";
 import { lightHaptic, mediumHaptic } from "@/lib/haptics";
 import { Pencil, Trash2, Plus, RotateCcw, GripVertical } from "lucide-react-native";

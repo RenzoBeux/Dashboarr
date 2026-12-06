@@ -3,7 +3,7 @@ import type {
   ParamListBase,
   Router,
   StackNavigationState,
-} from "@react-navigation/native";
+} from "expo-router/react-navigation";
 
 type StackState = StackNavigationState<ParamListBase>;
 type StackRouter = Router<StackState, NavigationAction>;

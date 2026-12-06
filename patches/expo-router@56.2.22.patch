@@ -1,8 +1,8 @@
 diff --git a/build/fork/getStateFromPath-forks.js b/build/fork/getStateFromPath-forks.js
-index 767b81da4a968da80f4dfb24ec9aa54df609bc68..3ba74abc70a1fceda4782578c0a3e40ed4fcc0ee 100644
+index 63374a73c024945b5b7dc9db410ebb248f1b67e1..b0a0f3e64c567ba4ad465ab451fbd5115a7687ab 100644
 --- a/build/fork/getStateFromPath-forks.js
 +++ b/build/fork/getStateFromPath-forks.js
-@@ -242,12 +242,6 @@ function getRouteConfigSorter(previousSegments = []) {
+@@ -243,12 +243,6 @@ function getRouteConfigSorter(previousSegments = []) {
           *
           * NOTE(marklawlor): Is this a feature we want? I'm unsure if this is a gimmick or a feature.
           */
@@ -15,7 +15,7 @@ index 767b81da4a968da80f4dfb24ec9aa54df609bc68..3ba74abc70a1fceda4782578c0a3e40e
          /*
           * Static routes should always be higher than dynamic and layout routes.
           */
-@@ -263,6 +257,24 @@ function getRouteConfigSorter(previousSegments = []) {
+@@ -264,6 +258,24 @@ function getRouteConfigSorter(previousSegments = []) {
          if (a.staticPartCount !== b.staticPartCount) {
              return b.staticPartCount - a.staticPartCount;
          }

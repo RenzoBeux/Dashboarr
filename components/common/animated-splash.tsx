@@ -260,7 +260,7 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: SPLASH_BG,
     zIndex: 9999,
     elevation: 9999,

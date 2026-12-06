@@ -14,7 +14,7 @@ const path = require("path");
 // their podspec declared. Those are the four that fail the archive here:
 //   RNSVG-RNSVGFilters (12.4), RNCAsyncStorage-RNCAsyncStorage_resources (13.4),
 //   SDWebImage-SDWebImage (9.0), ReachabilitySwift-ReachabilitySwift (12.0).
-// Every other target in the Pods project is already at 15.1.
+// Every other target in the Pods project is already at the app's floor (16.4 since SDK 56).
 //
 // Fix: after the Pods project is generated, raise every build configuration in
 // it to the Podfile's iOS platform floor. `installer.pods_project.targets`
@@ -25,7 +25,7 @@ const path = require("path");
 const MARKER = "# pods-deployment-target";
 const PATCH = `
   ${MARKER}
-  pods_min_ios = podfile_properties['ios.deploymentTarget'] || '15.1'
+  pods_min_ios = podfile_properties['ios.deploymentTarget'] || '16.4'
   installer.pods_project.targets.each do |pods_target|
     pods_target.build_configurations.each do |pods_config|
       current = pods_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f

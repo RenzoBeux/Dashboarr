@@ -5,7 +5,7 @@ import {
   type NavigationAction,
   type ParamListBase,
   type StackNavigationState,
-} from "@react-navigation/native";
+} from "expo-router/react-navigation";
 import { rewriteRootNavigation, withPopToRootRule } from "@/lib/stack-router-rules";
 
 const ROOTS: ReadonlySet<string> = new Set(["tv"]);

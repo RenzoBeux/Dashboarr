@@ -1,4 +1,4 @@
-import { findFocusedRoute } from "@react-navigation/native";
+import { findFocusedRoute } from "expo-router/react-navigation";
 import { INTERNAL_SLOT_NAME } from "expo-router/build/constants";
 import { getStateFromPath } from "expo-router/build/fork/getStateFromPath";
 import { getReactNavigationConfig } from "expo-router/build/getReactNavigationConfig";
