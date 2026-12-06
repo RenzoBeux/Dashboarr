@@ -61,7 +61,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: "portrait",
   icon: "./assets/icon.png",
   userInterfaceStyle: "dark",
-  newArchEnabled: true,
   splash: {
     image: "./assets/splash.png",
     resizeMode: "cover",
@@ -224,7 +223,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "expo-router",
+    "expo-image",
     "expo-secure-store",
+    "expo-sharing",
     "expo-web-browser",
     "expo-localization",
     "./plugins/withAndroidSigning",
