@@ -33,6 +33,7 @@ import { getCalendar as getSonarrCalendar } from "@/services/sonarr-api";
 import { getCalendar as getRadarrCalendar } from "@/services/radarr-api";
 import { CalendarDayEvents, useCalendarSeasonRows } from "@/components/common/calendar-day-events";
 import { CalendarEventRow } from "@/components/common/calendar-event-row";
+import { sonarrEpisodeHref } from "@/lib/sonarr-routes";
 import { isSeasonPremiere, PREMIERE_BADGE } from "@/lib/season-premiere";
 import { CardHeaderLink } from "@/components/dashboard/card-header-link";
 import type { CalendarDisplayRow } from "@/lib/calendar-season-premieres";
@@ -251,7 +252,7 @@ export function CalendarCard({ slotId }: WidgetComponentProps) {
                       )}
                       onPress={() =>
                         router.push(
-                          `/series/${item.entry.seriesId}?instanceId=${item.instanceId}`,
+                          sonarrEpisodeHref(item.entry.id, item.instanceId),
                         )
                       }
                     />

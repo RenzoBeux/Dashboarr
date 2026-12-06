@@ -8,6 +8,7 @@ import {
   getSeries,
   getSeriesById,
   getEpisodes,
+  getEpisode,
   getEpisodeFiles,
   deleteEpisodeFile,
   deleteEpisodeFiles,
@@ -33,7 +34,7 @@ import {
   grabSonarrRelease,
 } from "@/services/sonarr-api";
 import { toast, toastError } from "@/components/ui/toast";
-import type { SonarrSeries } from "@/lib/types";
+import type { SonarrEpisode, SonarrSeries } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import { sonarrQueueQuery } from "@/lib/arr-queue-query";
 import { describeGrabFailure } from "@/lib/download-client-error";
@@ -77,6 +78,29 @@ export function useSonarrEpisodes(seriesId: number, instanceId?: string) {
     queryKey: ["sonarr", id, "episodes", seriesId],
     queryFn: () => getEpisodes(seriesId, id ?? undefined),
     enabled: seriesId > 0 && !!id,
+  });
+}
+
+export function useSonarrEpisode(
+  episodeId: number,
+  instanceId?: string,
+  { seriesIdForTitle }: { seriesIdForTitle?: number } = {},
+) {
+  const { instanceId: id, enabled } = useInstanceTarget("sonarr", instanceId);
+  const queryClient = useQueryClient();
+  const episodesKey = ["sonarr", id, "episodes", seriesIdForTitle];
+  return useQuery({
+    queryKey: ["sonarr", id, "episodes", "detail", episodeId],
+    queryFn: () => getEpisode(episodeId, id ?? undefined),
+    enabled: enabled && Number.isSafeInteger(episodeId) && episodeId > 0 && !!id,
+    // The release picker needs only the label. Reuse the detail or the
+    // series episode list if either is already cached.
+    ...(seriesIdForTitle !== undefined && seriesIdForTitle > 0 && {
+      staleTime: Infinity,
+      initialData: () => queryClient.getQueryData<SonarrEpisode[]>(episodesKey)
+        ?.find((episode) => episode.id === episodeId),
+      initialDataUpdatedAt: () => queryClient.getQueryState(episodesKey)?.dataUpdatedAt,
+    }),
   });
 }
 

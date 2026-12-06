@@ -1,3 +1,4 @@
+import { sonarrEpisodeHref } from "@/lib/sonarr-routes";
 import {
   airDateKey,
   formatEpisodeCode,
@@ -125,7 +126,7 @@ export function buildAgenda(opts: BuildAgendaOptions): AgendaItem[] {
         posterUrl: widgetPosterUrl(ep.series.images),
         barColor: BAR_KIND_COLOR[sonarrEpisodeBarKind(ep, false)],
         hasFile: ep.hasFile,
-        route: `/series/${ep.seriesId}?instanceId=${instanceId}`,
+        route: sonarrEpisodeHref(ep.id, instanceId),
       });
     }
   }

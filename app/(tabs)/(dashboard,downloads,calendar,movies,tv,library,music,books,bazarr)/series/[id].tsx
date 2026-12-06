@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { View, Text, Pressable, ScrollView } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   ChevronRight,
   Check,
@@ -32,13 +32,14 @@ import {
   MediaActionBar,
   type MediaActionItem,
 } from "@/components/common/media-action-bar";
+import { ReleaseSearchSheet } from "@/components/common/release-search-sheet";
 import { MediaStatsStrip } from "@/components/common/media-stats-strip";
 import { ExpandableText } from "@/components/common/expandable-text";
 import { RequestedByBlock } from "@/components/overseerr/requested-by-block";
 import { Badge } from "@/components/ui/badge";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatusFill } from "@/components/ui/status-fill";
-import { ActionSheet } from "@/components/ui/action-sheet";
+import { ActionSheet, type ActionSheetAction } from "@/components/ui/action-sheet";
 import { ConfirmModal } from "@/components/common/confirm-modal";
 import {
   useSonarrSeriesById,
@@ -57,7 +58,7 @@ import {
 } from "@/hooks/use-sonarr";
 import { SERIES_TYPE_OPTIONS } from "@/components/sonarr/add-series-sheet";
 import { SeriesOptionsSheet } from "@/components/sonarr/series-options-sheet";
-import { formatBytes } from "@/lib/utils";
+import { formatBytes, formatEpisodeCode } from "@/lib/utils";
 import { useServiceImage } from "@/hooks/use-service-image";
 import { formatTagSummary } from "@/lib/arr-tag-input";
 import { imdbTitleUrl, openExternalUrl } from "@/lib/external-links";
@@ -87,7 +88,13 @@ export default function SeriesDetailScreen() {
     isLoading,
     error,
   } = useSonarrSeriesById(Number(id), instanceId);
-  const { data: episodes } = useSonarrEpisodes(Number(id), instanceId);
+  const router = useRouter();
+  const {
+    data: episodes,
+    isLoading: episodesLoading,
+    error: episodesError,
+    refetch: refetchEpisodes,
+  } = useSonarrEpisodes(Number(id), instanceId);
   const { data: episodeFiles } = useSonarrEpisodeFiles(Number(id), instanceId);
   const { data: queue } = useSonarrQueue(instanceId);
   const toggleSeries = useToggleSeriesMonitored(instanceId);
@@ -110,7 +117,10 @@ export default function SeriesDetailScreen() {
     rootFolder: void;
     moveFiles: string; // payload: the picked root folder path
     confirmDelete: DeleteMode;
-    seriesSearch: void;
+    search: void;
+    confirmSeriesSearch: void;
+    interactiveSeason: void;
+    interactiveEpisode: number;
   }>();
 
   const episodeFileMap = useMemo(() => {
@@ -249,7 +259,7 @@ export default function SeriesDetailScreen() {
       icon: Search,
       label: "Search",
       loading: searchSeries.isPending,
-      onPress: () => flow.open("seriesSearch"),
+      onPress: () => flow.open("search"),
     },
     ...(imdbUrl
       ? [
@@ -270,6 +280,54 @@ export default function SeriesDetailScreen() {
   ];
 
   const stats = buildSeriesStats(series);
+  const selectedSeasonNumber = flow.payload("interactiveEpisode");
+  const openReleases = (target: { seasonNumber: number } | { episodeId: number }) =>
+    flow.whenClear(() =>
+      router.push({
+        pathname: "/series/releases/[id]",
+        params: {
+          id: series.id,
+          ...target,
+          ...(instanceId ? { instanceId } : {}),
+        },
+      }),
+    );
+
+  const interactiveEpisodeActions: ActionSheetAction[] = [];
+  if (selectedSeasonNumber !== undefined) {
+    interactiveEpisodeActions.push({
+      label: "Search Entire Season",
+      subtitle: "Browse releases, including season packs",
+      onPress: () => openReleases({ seasonNumber: selectedSeasonNumber }),
+    });
+
+    if (episodes) {
+      interactiveEpisodeActions.push(
+        ...episodes
+          .filter((episode) => episode.seasonNumber === selectedSeasonNumber)
+          .sort((a, b) => a.episodeNumber - b.episodeNumber)
+          .map((episode) => ({
+            label: formatEpisodeCode(episode.seasonNumber, episode.episodeNumber),
+            subtitle: episode.title,
+            onPress: () => openReleases({ episodeId: episode.id }),
+          })),
+      );
+    } else if (episodesError) {
+      interactiveEpisodeActions.push({
+        label: "Retry loading episodes",
+        onPress: () => {
+          void refetchEpisodes();
+          flow.open("interactiveEpisode", selectedSeasonNumber);
+        },
+      });
+    } else if (episodesLoading) {
+      interactiveEpisodeActions.push({
+        label: "Loading episodes…",
+        disabled: true,
+        onPress: () => {},
+      });
+    }
+  }
 
   return (
     <>
@@ -551,8 +609,37 @@ export default function SeriesDetailScreen() {
         onConfirm={confirmDelete}
       />
 
+      <ReleaseSearchSheet
+        {...flow.bind("search")}
+        subtitle={series.title}
+        automaticHint="Search for all monitored episodes"
+        interactiveHint={series.seasons.length ? "Choose a season or episode" : "No seasons available"}
+        interactiveDisabled={series.seasons.length === 0}
+        onAutomaticSearch={() => flow.open("confirmSeriesSearch")}
+        onInteractiveSearch={() => flow.open("interactiveSeason")}
+      />
+
+      <ActionSheet
+        {...flow.bind("interactiveSeason")}
+        title="Choose a Season"
+        subtitle={series.title}
+        actions={[...series.seasons]
+          .sort((a, b) => b.seasonNumber - a.seasonNumber)
+          .map(({ seasonNumber }) => ({
+            label: seasonNumber === 0 ? "Specials" : `Season ${seasonNumber}`,
+            onPress: () => flow.open("interactiveEpisode", seasonNumber),
+          }))}
+      />
+
+      <ActionSheet
+        {...flow.bind("interactiveEpisode")}
+        title={selectedSeasonNumber === 0 ? "Specials" : `Season ${selectedSeasonNumber}`}
+        subtitle={series.title}
+        actions={interactiveEpisodeActions}
+      />
+
       <ConfirmModal
-        {...flow.bind("seriesSearch")}
+        {...flow.bind("confirmSeriesSearch")}
         title="Search for releases?"
         message={`Sonarr will search your indexers for all monitored episodes of "${series.title}" and automatically download the best matches.`}
         icon={Search}
