@@ -656,7 +656,7 @@ export function TorrentDownloadsView({
             <ErrorBanner error={error} title="Failed to load torrents" />
           ) : showEmpty ? (
             <EmptyState title="No torrents" message={`No ${filter} torrents found`} />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           isFetchingNextPage ? (
@@ -679,7 +679,7 @@ export function TorrentDownloadsView({
                 Couldn't load more — tap to retry
               </Text>
             </Pressable>
-          ) : null
+          ) : undefined
         }
         contentContainerStyle={{
           paddingHorizontal: 16,

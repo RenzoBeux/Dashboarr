@@ -24,7 +24,7 @@ import {
   type SabQueueSnapshotView,
 } from "@/hooks/use-sab-queue-snapshot";
 
-// Comes with jest-expo, without type declarations.
+// A devDependency (jest-expo stopped bundling it in SDK 58), no type declarations.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { create } = require("react-test-renderer") as {
   create: (element: ReactElement) => { unmount: () => void };

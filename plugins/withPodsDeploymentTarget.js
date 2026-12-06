@@ -35,17 +35,10 @@ const PATCH = `
 `;
 
 // Injected at the *top* of post_install, right after `post_install do
-// |installer|`, rather than at the end like plugins/withFmtConstevalFix.js.
-// That plugin finds its insertion point by counting `do`/`end` keywords, which
-// only balances on a pristine Podfile — its own snippet closes an `if` and an
-// `unless`, so a second end-seeking patch would land in the middle of it. An
-// anchor on the opening line needs no counting and can't drift. Nothing in
-// `react_native_post_install` lowers a deployment target (it only ever raises
-// one, and never looks at resource bundles), so running before it is safe.
-//
-// The snippet is deliberately written with no `if`/`unless` — its `do` and
-// `end` keywords balance, so withFmtConstevalFix's counter still finds the real
-// end of post_install no matter which of the two plugins runs first.
+// |installer|`. An anchor on the opening line needs no `do`/`end` counting and
+// can't drift. Nothing in `react_native_post_install` lowers a deployment
+// target (it only ever raises one, and never looks at resource bundles), so
+// running before it is safe.
 const ANCHOR_RE = /post_install\s+do\s+\|installer\|/;
 
 function withPodsDeploymentTarget(config) {

@@ -7,7 +7,7 @@ import {
   FlatList,
   RefreshControl,
   ActivityIndicator,
-  type ViewToken,
+  type ListViewToken,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
@@ -116,9 +116,12 @@ export function UsenetDownloadsView({
   // read the whole queue at once ignore them.
   const [livePages, setLivePages] = useState<number[]>([]);
   const onViewableItemsChanged = useRef(
-    ({ viewableItems }: { viewableItems: ViewToken<UnifiedItem>[] }) => {
+    ({ viewableItems }: { viewableItems: ListViewToken[] }) => {
       const next = pickLivePages(
-        viewableItems.flatMap((v) => (v.item?.page === undefined ? [] : [v.item.page])),
+        viewableItems.flatMap((v) => {
+          const item = v.item as UnifiedItem | undefined;
+          return item?.page === undefined ? [] : [item.page];
+        }),
       );
       setLivePages((prev) => (sameNumbers(prev, next) ? prev : next));
     },
@@ -479,7 +482,7 @@ export function UsenetDownloadsView({
             <EmptyState title="Nothing to show" message={`No ${filter} items`} />
           )
         }
-        ListFooterComponent={footer}
+        ListFooterComponent={footer ?? undefined}
         onViewableItemsChanged={onViewableItemsChanged}
         contentContainerStyle={{
           paddingHorizontal: 16,

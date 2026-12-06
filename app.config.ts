@@ -239,11 +239,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "./plugins/withAndroidSigning",
     "./plugins/withCleartextTraffic",
     "./plugins/withDevVariant",
-    "./plugins/withFmtConstevalFix",
     "./plugins/withGradleJvmArgs",
     "./plugins/withInsecureTls",
     "./plugins/withPodsDeploymentTarget",
-    "./plugins/withSceneLifecycle",
+    "./plugins/withReleaseMinifyOff",
     [
       "expo-location",
       {

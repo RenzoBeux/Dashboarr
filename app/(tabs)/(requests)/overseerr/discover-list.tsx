@@ -106,7 +106,7 @@ export default function DiscoverListScreen() {
             <View className="py-6 items-center">
               <ActivityIndicator color="#3b82f6" />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={() => {
           if (query.hasNextPage && !query.isFetchingNextPage) query.fetchNextPage();

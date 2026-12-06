@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { NativeStackNavigationOptions } from "expo-router/build/react-navigation/native-stack";
+import type { NativeStackNavigationOptions } from "expo-router/native-stack";
 import { useAppTheme } from "@/hooks/use-app-theme";
 
 // Shared by the root stack and by every tab's stack. native-stack shows a

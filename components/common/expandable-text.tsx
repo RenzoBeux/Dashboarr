@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import type { NativeSyntheticEvent, TextLayoutEventData } from "react-native";
+import type { TextLayoutEvent } from "react-native";
 import { lightHaptic } from "@/lib/haptics";
 
 interface ExpandableTextProps {
@@ -23,7 +23,7 @@ export function ExpandableText({
   const [measured, setMeasured] = useState(false);
   const [needsToggle, setNeedsToggle] = useState(false);
 
-  const handleLayout = (e: NativeSyntheticEvent<TextLayoutEventData>) => {
+  const handleLayout = (e: TextLayoutEvent) => {
     if (measured) return;
     setMeasured(true);
     if (e.nativeEvent.lines.length > numberOfLines) {

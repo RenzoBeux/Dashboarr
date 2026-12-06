@@ -1,11 +1,12 @@
 import {
   CommonActions,
   StackActions,
-  StackRouter,
   type NavigationAction,
   type ParamListBase,
   type StackNavigationState,
 } from "expo-router/react-navigation";
+// The router expo-router's <Stack> runs (singular-screen logic included).
+import { StackRouter } from "expo-router/build/layouts/stack-router";
 import { rewriteRootNavigation, withPopToRootRule } from "@/lib/stack-router-rules";
 
 const ROOTS: ReadonlySet<string> = new Set(["tv"]);
@@ -18,8 +19,18 @@ function stackState(names: string[]): StackNavigationState<ParamListBase> {
     index: names.length - 1,
     routeNames: ["tv", "series/[id]", "series/releases/[id]"],
     routes: names.map((name, i) => ({ key: `${name}-${i}`, name })),
-    preloadedRoutes: [],
+    routeKeySeq: names.length,
   };
+}
+
+type RouterResult = ReturnType<ReturnType<typeof StackRouter>["getStateForAction"]> | null;
+
+/** The state a handled action produced; fails the test if it was unhandled. */
+function stateOf(result: RouterResult): StackNavigationState<ParamListBase> {
+  if (result == null || typeof result === "string") {
+    throw new Error(`action was not handled: ${String(result)}`);
+  }
+  return result.state;
 }
 
 const navigateToRoot = CommonActions.navigate({ name: "tv", params: { client: "deluge" } });
@@ -74,53 +85,43 @@ describe("rewriteRootNavigation", () => {
   });
 });
 
-describe("withPopToRootRule over react-navigation's StackRouter", () => {
+describe("withPopToRootRule over <Stack>'s StackRouter", () => {
   const original = StackRouter({});
   const options = {
     routeNames: ["tv", "series/[id]", "series/releases/[id]"],
     routeParamList: {},
     routeGetIdList: {},
   };
-  const withRule = { ...original, ...withPopToRootRule(ROOTS, () => ({}))(original) };
+  const withRule = { ...original, ...withPopToRootRule(ROOTS)(original) };
 
   it("documents the hazard: the plain router pushes a duplicate root", () => {
-    const next = original.getStateForAction(
-      stackState(["tv", "series/[id]"]),
-      navigateToRoot,
-      options,
+    const next = stateOf(
+      original.getStateForAction(stackState(["tv", "series/[id]"]), navigateToRoot, options),
     );
-    expect(next?.routes.map((r) => r.name)).toEqual(["tv", "series/[id]", "tv"]);
+    expect(next.routes.map((r) => r.name)).toEqual(["tv", "series/[id]", "tv"]);
   });
 
   it("pops back to the root and applies the new params", () => {
-    const next = withRule.getStateForAction(
-      stackState(["tv", "series/[id]", "series/releases/[id]"]),
-      navigateToRoot,
-      options,
+    const next = stateOf(
+      withRule.getStateForAction(
+        stackState(["tv", "series/[id]", "series/releases/[id]"]),
+        navigateToRoot,
+        options,
+      ),
     );
-    expect(next?.routes.map((r) => r.name)).toEqual(["tv"]);
-    expect(next?.index).toBe(0);
-    expect(next?.routes[0]?.params).toEqual({ client: "deluge" });
+    expect(next.routes.map((r) => r.name)).toEqual(["tv"]);
+    expect(next.index).toBe(0);
+    expect(next.routes[0]?.params).toEqual({ client: "deluge" });
   });
 
   it("still pushes nested screens normally", () => {
-    const next = withRule.getStateForAction(
-      stackState(["tv"]),
-      StackActions.push("series/[id]", { id: "1" }),
-      options,
+    const next = stateOf(
+      withRule.getStateForAction(
+        stackState(["tv"]),
+        StackActions.push("series/[id]", { id: "1" }),
+        options,
+      ),
     );
-    expect(next?.routes.map((r) => r.name)).toEqual(["tv", "series/[id]"]);
-  });
-
-  it("keeps the base override's methods", () => {
-    const marker = jest.fn();
-    const composed = withPopToRootRule(ROOTS, () => ({
-      getStateForAction: (state) => {
-        marker();
-        return state;
-      },
-    }))(original);
-    composed.getStateForAction?.(stackState(["tv"]), navigateToRoot, options);
-    expect(marker).toHaveBeenCalledTimes(1);
+    expect(next.routes.map((r) => r.name)).toEqual(["tv", "series/[id]"]);
   });
 });

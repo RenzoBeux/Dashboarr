@@ -1,25 +1,26 @@
 diff --git a/build/fork/getStateFromPath-forks.js b/build/fork/getStateFromPath-forks.js
-index 63374a73c024945b5b7dc9db410ebb248f1b67e1..b0a0f3e64c567ba4ad465ab451fbd5115a7687ab 100644
+index 207eecdf02c2a04ecf5933fadd93a4889ea10f3a..e9feff9f0addf5562a322e0c39c8e53df156d116 100644
 --- a/build/fork/getStateFromPath-forks.js
 +++ b/build/fork/getStateFromPath-forks.js
-@@ -243,12 +243,6 @@ function getRouteConfigSorter(previousSegments = []) {
-          *
-          * NOTE(marklawlor): Is this a feature we want? I'm unsure if this is a gimmick or a feature.
-          */
--        if (a.pattern.startsWith(b.pattern) && !b.isIndex) {
+@@ -267,13 +267,7 @@ function getRouteConfigSorter(previousSegments = []) {
+      * Therefore before we compare segment parts, we force these layout configs later in the sorting
+      *
+      * NOTE(marklawlor): Is this a feature we want? I'm unsure if this is a gimmick or a feature.
+-     */ if (a.pattern.startsWith(b.pattern) && !b.isIndex) {
 -            return -1;
 -        }
 -        if (b.pattern.startsWith(a.pattern) && !a.isIndex) {
 -            return 1;
 -        }
-         /*
-          * Static routes should always be higher than dynamic and layout routes.
-          */
-@@ -264,6 +258,24 @@ function getRouteConfigSorter(previousSegments = []) {
-         if (a.staticPartCount !== b.staticPartCount) {
+-        /*
++     */         /*
+      * Static routes should always be higher than dynamic and layout routes.
+      */ if (a.type === 'static' && b.type !== 'static') {
+             return -1;
+@@ -286,6 +280,24 @@ function getRouteConfigSorter(previousSegments = []) {
              return b.staticPartCount - a.staticPartCount;
          }
-+        /*
+         /*
 +         * NOTE(dashboarr): upstream runs this prefix rule BEFORE the type /
 +         * staticPartCount rules above, which makes the comparator cyclic:
 +         * a static route beats a dynamic one, the dynamic one beats its own
@@ -29,7 +30,7 @@ index 63374a73c024945b5b7dc9db410ebb248f1b67e1..b0a0f3e64c567ba4ad465ab451fbd511
 +         * array's length and layout, so adding a tab to the shared array group
 +         * silently re-resolved unrelated screens into the wrong tab stack.
 +         * Demoting it to a tie-break keeps the intent and breaks the cycle.
-+         * Still present in expo-router 58.0.3. See issue #426.
++         * Still present in expo-router 58.0.34. See issue #426.
 +         */
 +        if (a.pattern.startsWith(b.pattern) && !b.isIndex) {
 +            return -1;
@@ -37,6 +38,7 @@ index 63374a73c024945b5b7dc9db410ebb248f1b67e1..b0a0f3e64c567ba4ad465ab451fbd511
 +        if (b.pattern.startsWith(a.pattern) && !a.isIndex) {
 +            return 1;
 +        }
-         /*
-          * If both are static/dynamic or a layout file, then we check group similarity
-          */
++        /*
+      * If both are static/dynamic or a layout file, then we check group similarity
+      */ const similarToPreviousA = previousSegments.filter((value, index)=>{
+             return value === a.expandedRouteNames[index] && value.startsWith('(') && value.endsWith(')');

@@ -142,7 +142,7 @@ export default function AdguardQueriesScreen() {
         )}
         ItemSeparatorComponent={() => <View className="h-3" />}
         ListEmptyComponent={
-          isInitialLoading ? null : (
+          isInitialLoading ? undefined : (
             <EmptyState
               title="No queries"
               message={
@@ -158,7 +158,7 @@ export default function AdguardQueriesScreen() {
             <View className="py-4 items-center">
               <Spinner size={18} />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}

@@ -1,12 +1,27 @@
 import { INTERNAL_SLOT_NAME } from "expo-router/build/constants";
 import type { RouteConfig } from "expo-router/build/fork/getStateFromPath";
 import { getStateFromPath } from "expo-router/build/fork/getStateFromPath";
-import * as forks from "expo-router/build/fork/getStateFromPath-forks";
+import type * as Forks from "expo-router/build/fork/getStateFromPath-forks";
 import { getReactNavigationConfig } from "expo-router/build/getReactNavigationConfig";
 import { getRoutes } from "expo-router/build/getRoutesCore";
 import { inMemoryContext } from "expo-router/build/testing-library/context-stubs";
 import { ALL_TAB_ROUTE_IDS } from "@/lib/tab-routes";
 import { SHARED_TAB_LAYOUT, listAppRouteFiles } from "@/lib/testing/app-route-files";
+
+// expo-router's build defines exports as getter-only properties (since 58), so
+// the comparator can't be swapped by assigning to the module. Wrap the real
+// module instead and route the sorter through a hook the test sets per call.
+let mockSorterHook: ((inner: ReturnType<typeof Forks.getRouteConfigSorter>) => typeof inner) | undefined;
+jest.mock("expo-router/build/fork/getStateFromPath-forks", () => {
+  const actual = jest.requireActual<typeof Forks>("expo-router/build/fork/getStateFromPath-forks");
+  return {
+    ...actual,
+    getRouteConfigSorter: (...args: Parameters<typeof actual.getRouteConfigSorter>) => {
+      const inner = actual.getRouteConfigSorter(...args);
+      return mockSorterHook ? mockSorterHook(inner) : inner;
+    },
+  };
+});
 
 // Guards the expo-router patch in patches/expo-router@6.0.23.patch (#426).
 //
@@ -90,11 +105,9 @@ function buildConfig(extraTab?: string) {
  * factory rather than reimplement the list.
  */
 function rankedConfigs(config: object, href: string, segments: string[]) {
-  const original = forks.getRouteConfigSorter;
   const seen = new Set<RouteConfig>();
   let compare: ((a: RouteConfig, b: RouteConfig) => number) | undefined;
-  (forks as { getRouteConfigSorter: typeof original }).getRouteConfigSorter = (previousSegments) => {
-    const inner = original(previousSegments);
+  mockSorterHook = (inner) => {
     compare = (a, b) => {
       seen.add(a);
       seen.add(b);
@@ -105,7 +118,7 @@ function rankedConfigs(config: object, href: string, segments: string[]) {
   try {
     getStateFromPath(href, config as never, segments);
   } finally {
-    (forks as { getRouteConfigSorter: typeof original }).getRouteConfigSorter = original;
+    mockSorterHook = undefined;
   }
   if (!compare || seen.size === 0) throw new Error(`sorter never ran for ${href}`);
   return { configs: [...seen], compare };
