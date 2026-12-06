@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  backupSlotIdSchema,
   configPayloadSchema,
   notificationSettingsSchema,
   DEFAULT_NOTIFICATION_SETTINGS,
@@ -8,6 +9,11 @@ import {
 import { isQbtCategoryMuted } from "./workers/transitions.js";
 import { apiBaseFor, pingService } from "./services/http.js";
 import type { StoredServiceConfig } from "./db/repos/config.js";
+
+test("backup slots accept legacy UUID-shaped IDs", () => {
+  const legacySlotId = "12345678-1234-1234-1234-123456789abc";
+  assert.equal(backupSlotIdSchema.parse(legacySlotId), legacySlotId);
+});
 
 /**
  * Regression guard for the bug where the app sends a config entry for a service
