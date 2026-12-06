@@ -202,6 +202,17 @@ export function AuthCard({
         </View>
       ) : null}
 
+      {entry.apiKeyWithUsername ? (
+        <TextInput
+          label="Username"
+          placeholder="API key owner"
+          value={username}
+          onChangeText={onUsernameChange}
+          autoCapitalize="none"
+          autoCorrect={false}
+          textContentType="username"
+        />
+      ) : null}
       {fields}
     </Card>
   );

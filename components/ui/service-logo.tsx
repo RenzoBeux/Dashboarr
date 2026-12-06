@@ -14,6 +14,7 @@ import EmbyLogo from "@/assets/services/emby.svg";
 import OverseerrLogo from "@/assets/services/overseerr.svg";
 import PlexLogo from "@/assets/services/plex.svg";
 import UnraidLogo from "@/assets/services/unraid.svg";
+import TrueNasLogo from "@/assets/services/truenas.svg";
 // Pi-hole's "Vortex", from pi-hole/graphics (MIT). Upstream styles two of its
 // paths with a <style> block and CSS classes, which react-native-svg does not
 // apply reliably, and its viewBox is tall while ServiceLogo renders a square —
@@ -39,6 +40,7 @@ const SVG_LOGOS: Partial<Record<ServiceId, ComponentType<SvgProps>>> = {
   overseerr: OverseerrLogo,
   plex: PlexLogo,
   unraid: UnraidLogo,
+  truenas: TrueNasLogo,
   pihole: PiholeLogo,
   adguard: AdguardLogo,
   beszel: BeszelLogo,

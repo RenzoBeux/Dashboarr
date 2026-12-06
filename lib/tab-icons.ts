@@ -27,6 +27,7 @@ export const DEFAULT_TAB_ICON_NAMES: Record<TabRouteId, DashboardIconName> = {
   glances: "Cpu",
   bazarr: "Captions",
   unraid: "Server",
+  truenas: "HardDrive",
   tdarr: "Zap",
   autobrr: "Zap",
   cleanuparr: "Sparkles",

@@ -23,6 +23,7 @@ export const SERVICE_IDS = [
   "glances",
   "bazarr",
   "unraid",
+  "truenas",
   "tdarr",
   "autobrr",
   "cleanuparr",
@@ -205,6 +206,8 @@ export const SERVICE_DEFAULTS: Record<
   // pingService and the connection probe POST a minimal query instead
   // (mirrors nzbget/rtorrent/transmission). defaultPort is the webgui port.
   unraid: { name: "unRAID", defaultPort: 80, apiBasePath: "", pingPath: "/graphql" },
+  // Versioned JSON-RPC over WSS, handled in lib/truenas-rpc.ts.
+  truenas: { name: "TrueNAS", defaultPort: 443, apiBasePath: "", pingPath: "" },
   // Tdarr's REST API lives on the server process (port 8266), not the WebUI
   // (8265). Auth is optional (X-Api-Key when the server has it enabled — the
   // default X-Api-Key branch in http-client.ts covers it, no special case

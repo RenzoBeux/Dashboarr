@@ -236,8 +236,9 @@ import { defaultPinnedTabsForInstall } from "@/lib/tab-routes";
  *   v64 - optional per-instance `rpcPath` on ServiceConfig (rTorrent
  *         XML-RPC mount path, #504). Pure version stamp: absence means
  *         /RPC2, the pre-v64 behavior.
+ *   v65 — added the TrueNAS service. Pure version stamp.
  */
-export const CURRENT_CONFIG_VERSION = 64;
+export const CURRENT_CONFIG_VERSION = 65;
 
 // Per-slot field renames introduced in v15. Same pairs are applied by the
 // hydrate-time migration in config-store.ts so the import path and the local
@@ -828,6 +829,8 @@ const migrations: Record<number, (payload: any) => any> = {
   62: (payload) => ({ ...payload, version: 63 }),
   // v63 → v64: optional rTorrent `rpcPath` on ServiceConfig. Pure version stamp.
   63: (payload) => ({ ...payload, version: 64 }),
+  // v64 → v65: added the TrueNAS service. defaultInstances() backfills it.
+  64: (payload) => ({ ...payload, version: 65 }),
 };
 
 /**
