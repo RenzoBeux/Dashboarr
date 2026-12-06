@@ -5,40 +5,26 @@ appId: com.dashboarr.app.dev
 - launchApp:
     permissions:
       notifications: deny
-# A fresh dev client has no last-opened bundle and shows its launcher instead.
-# It lists Metro as localhost on iOS and as 10.0.2.2 on the Android emulator.
+# The dev launcher no longer lists a running Metro on its own, and it draws a
+# floating tools button over the top-right header buttons. A launcher URL
+# connects to Metro directly; its __expo_* params hide that button, finish the
+# dev menu onboarding and keep the dev menu from opening at launch. localhost
+# reaches Metro from the iOS simulator, and from Android through adb reverse.
+- runFlow:
+    file: open.yaml
+    env:
+      ROUTE: "expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081&__expo_disable_fab=1&__expo_disable_onboarding=1&__expo_disable_auto_launch=1"
+# Either the tab bar or, outside Demo Mode, the first-run workspace intro. A
+# fresh install also shows the notification prompt (on Android "deny" only
+# revokes the permission, so the app still asks).
+- extendedWaitUntil:
+    visible: "Dashboard|Skip|Don.t allow"
+    timeout: 90000
 - runFlow:
     when:
-      visible: ".*:8081.*"
+      visible: "Don.t allow"
     commands:
-      - tapOn: ".*:8081.*"
-# Either the tab bar or, outside Demo Mode, the first-run workspace intro.
-# A fresh install can stack two one-time overlays on top, in either order: the
-# notification prompt (on Android "deny" only revokes the permission, so the
-# app still asks) and the dev client's developer-menu intro.
-- extendedWaitUntil:
-    visible: "Dashboard|Skip|Don.t allow|.*developer menu.*"
-    timeout: 90000
-- repeat:
-    times: 2
-    commands:
-      - runFlow:
-          when:
-            visible: "Don.t allow"
-          commands:
-            - tapOn: "Don.t allow"
-      - runFlow:
-          when:
-            visible: ".*developer menu.*"
-          commands:
-            - tapOn: "Continue"
-      # On Android Continue leaves the full developer menu open.
-      - runFlow:
-          when:
-            visible: "Connected to:"
-            platform: Android
-          commands:
-            - pressKey: back
+      - tapOn: "Don.t allow"
 - extendedWaitUntil:
     visible: "Dashboard|Skip"
     timeout: 30000
