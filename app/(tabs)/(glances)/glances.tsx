@@ -1,6 +1,6 @@
 import { View, Text, Pressable } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { HardDrive, Activity, Gpu, ChevronDown, ChevronUp, Container, Network } from "lucide-react-native";
+import { HardDrive, Activity, Gpu, ChevronDown, ChevronUp, Container, Network, Thermometer } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { ServiceHeader } from "@/components/common/service-header";
@@ -20,14 +20,15 @@ import {
   useGlancesNet,
   useGlancesGpu,
   useGlancesContainers,
+  useGlancesTemperatures,
 } from "@/hooks/use-glances";
-import { rankedInterfaces, isVirtualInterface, type GlancesNetRate } from "@/services/glances-api";
+import { rankedInterfaces, isVirtualInterface, cpuTemperature, temperatureLevel, type GlancesNetRate } from "@/services/glances-api";
 import { useServiceHealth } from "@/hooks/use-service-health";
 import { usePullToRefresh } from "@/components/common/pull-to-refresh";
 import { useGlancesUiStore } from "@/store/glances-ui-store";
 import { lightHaptic } from "@/lib/haptics";
 import { formatBytes, formatSpeed } from "@/lib/utils";
-import type { GlancesFsItem, GlancesDiskIOItem, GlancesGpuItem, GlancesContainerItem } from "@/lib/types";
+import type { GlancesFsItem, GlancesDiskIOItem, GlancesGpuItem, GlancesContainerItem, GlancesTemperature } from "@/lib/types";
 
 function usageBarColor(percent: number): string {
   if (percent >= 85) return "bg-red-500";
@@ -64,16 +65,20 @@ function GlancesScreenInner() {
   const { data: healthData } = useServiceHealth();
   const { refreshing, onRefresh } = usePullToRefresh([["glances"]]);
   const glancesHealth = healthData?.find((s) => s.id === "glances");
+  const { data: temperatures = [], isError: temperaturesFailed } = useGlancesTemperatures();
+  const cpuSensor = temperaturesFailed ? undefined : cpuTemperature(temperatures);
+  const otherSensors = temperaturesFailed ? [] : temperatures.filter((sensor) => sensor !== cpuSensor);
 
   return (
     <ScreenWrapper refreshing={refreshing} onRefresh={onRefresh}>
       <ServiceHeader name="Server" online={glancesHealth?.online} serviceId="glances" />
       <CachedDataBanner serviceId="glances" label="Server" />
       <View className="gap-4">
-        <CpuCard />
+        <CpuCard temperature={cpuSensor} />
         <MemoryCard />
         <GpuCard />
         <DisksCard />
+        <SensorsCard sensors={otherSensors} />
         <DiskIOCard />
         <NetworkCard />
         <ContainersCard />
@@ -82,7 +87,7 @@ function GlancesScreenInner() {
   );
 }
 
-function CpuCard() {
+function CpuCard({ temperature }: { temperature?: GlancesTemperature }) {
   const { data: cpu, isLoading: cpuLoading } = useGlancesCpu();
   const { data: perCpu, isLoading: perCpuLoading } = useGlancesPerCpu();
   const { data: load, isLoading: loadLoading } = useGlancesLoad();
@@ -94,7 +99,10 @@ function CpuCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>CPU</CardTitle>
+        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
+          <CardTitle>CPU</CardTitle>
+          {temperature && <TemperatureReading sensor={temperature} />}
+        </View>
         {cpu && (
           <Text className={`text-2xl font-bold ${usageTextColor(pct(cpu.total))}`}>
             {fmt(cpu.total, 1)}%
@@ -184,6 +192,45 @@ function CpuCard() {
           )}
         </View>
       )}
+    </Card>
+  );
+}
+
+const TEMPERATURE_COLOR = {
+  normal: "text-zinc-300",
+  warning: "text-amber-400",
+  critical: "text-red-400",
+};
+
+function TemperatureReading({ sensor }: { sensor: GlancesTemperature }) {
+  const level = temperatureLevel(sensor);
+  const label = `${sensor.value.toLocaleString(undefined, { maximumFractionDigits: 1 })} °C`;
+  return (
+    <Text
+      className={`text-sm font-semibold ${TEMPERATURE_COLOR[level]}`}
+      accessibilityLabel={`${sensor.label}, ${label}${level === "normal" ? "" : `, ${level}`}`}
+    >
+      {label}
+    </Text>
+  );
+}
+
+function SensorsCard({ sensors }: { sensors: GlancesTemperature[] }) {
+  if (!sensors.length) return null;
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sensors</CardTitle>
+        <Icon icon={Thermometer} size={18} color="#a1a1aa" />
+      </CardHeader>
+      <View className="gap-2">
+        {sensors.map((sensor, index) => (
+          <View key={`${sensor.label}-${index}`} className="flex-row items-center justify-between gap-3">
+            <Text className="flex-1 text-sm text-zinc-400">{sensor.label}</Text>
+            <TemperatureReading sensor={sensor} />
+          </View>
+        ))}
+      </View>
     </Card>
   );
 }

@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getCpu, getPerCpu, getLoad, getMem, getFs, getDiskIO, getNet, getGpu, getContainers, diskIoRateMap } from "@/services/glances-api";
+import { getCpu, getPerCpu, getLoad, getMem, getFs, getDiskIO, getNet, getGpu, getTemperatures, getContainers, diskIoRateMap } from "@/services/glances-api";
 import type { DiskIoRate } from "@/services/glances-api";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
 
@@ -117,6 +117,16 @@ export function useGlancesContainers(instanceId?: string) {
     queryKey: ["glances", id, "containers"],
     queryFn: () => getContainers(id ?? undefined),
     refetchInterval: FAST_POLL,
+    enabled: enabled && !!id,
+  });
+}
+
+export function useGlancesTemperatures(instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("glances", instanceId);
+  return useQuery({
+    queryKey: ["glances", id, "sensors"],
+    queryFn: () => getTemperatures(id ?? undefined),
+    refetchInterval: SLOW_POLL,
     enabled: enabled && !!id,
   });
 }
