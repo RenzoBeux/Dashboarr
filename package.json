@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@bacons/apple-targets": "4.0.7",
-    "@callstack/liquid-glass": "^0.7.1",
+    "@callstack/liquid-glass": "^0.8.2",
     "@noble/ciphers": "^2.2.0",
     "@noble/hashes": "^2.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
