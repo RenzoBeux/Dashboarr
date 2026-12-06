@@ -179,11 +179,11 @@ export function dropUnknownNotifCategories(value: unknown): unknown {
   return out;
 }
 
-// Each instance maps to a subset of category booleans (records in Zod are
-// inherently partial — omitted keys mean "no override for that category").
+// Each instance maps to a subset of category booleans. Omitted keys mean
+// "no override for that category".
 export const perInstanceOverridesSchema = z.preprocess(
   dropUnknownNotifCategories,
-  z.record(z.string().min(1), z.record(notifCategoryEnum, z.boolean())).optional(),
+  z.record(z.string().min(1), z.partialRecord(notifCategoryEnum, z.boolean())).optional(),
 );
 
 // Apprise (issue #220): a second notification sink alongside Expo push. We use
@@ -361,7 +361,7 @@ export const configBackupPutSchema = z
 export type ConfigBackupPutRequest = z.infer<typeof configBackupPutSchema>;
 
 /** A phone's slot (its device UUID) or the web editor's reserved slot. */
-export const backupSlotIdSchema = z.union([z.literal(WEB_SLOT_ID), z.string().uuid()]);
+export const backupSlotIdSchema = z.union([z.literal(WEB_SLOT_ID), z.guid()]);
 
 /**
  * The web editor's write. `expectedRevision` is the slot revision the editor
