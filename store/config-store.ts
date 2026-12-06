@@ -41,6 +41,7 @@ import {
 export { DEFAULT_NOTIFICATION_SETTINGS } from "@/lib/config-defaults";
 import type { SeerrAuthMode } from "@/lib/seerr-auth";
 import { File, Paths } from "expo-file-system";
+import { discardLegacyWidgetAgenda, reconcileWidgetSources } from "@/widgets/widget-sources";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import {
@@ -1040,6 +1041,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     if ((await recoverInterruptedRestore()) === "pending") throw new RestorePendingError();
     // Populate in-memory cache from AsyncStorage
     await initStorage();
+    discardLegacyWidgetAgenda();
 
     // Read the new array shape; if absent or shaped like the v12 singleton,
     // build a one-element array around it and persist back so the migration is
@@ -1581,6 +1583,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     }
 
     const demoMode = getBoolean(STORAGE_KEYS.demoMode);
+    if (!demoMode) reconcileWidgetSources(instances);
     const config = demoMode
       ? makeDemoConfig(dashboards, activeDashboardId)
       : {
@@ -1668,7 +1671,10 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       const list = (state.serviceInstances[id] ?? []).filter((i) => i.id !== instanceId);
       const serviceInstances = { ...state.serviceInstances, [id]: list };
       const { [instanceId]: _removed, ...instanceSecrets } = state.instanceSecrets;
-      if (!state.demoMode) setJSON(`${STORAGE_KEYS.services}.${id}`, list);
+      if (!state.demoMode) {
+        setJSON(`${STORAGE_KEYS.services}.${id}`, list);
+        if (id === "sonarr" || id === "radarr") reconcileWidgetSources(serviceInstances);
+      }
 
       // v22: prune the deleted UUID from every dashboard's `attachedInstances`
       // and `activeInstance[kind]` so storage doesn't accumulate orphans.
@@ -3089,6 +3095,7 @@ async function restoreConfig(payload: ExportPayload): Promise<void> {
     );
     await persistRestore([...secretChanges, ...backend.changes], entries, cleanup, () => {
       useConfigStore.setState(next);
+      reconcileWidgetSources(serviceInstances);
       backend.apply();
       // A reused ID may now carry other credentials, and a removed one none.
       resetInstanceSessions(allPreviousIds);

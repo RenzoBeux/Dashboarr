@@ -142,6 +142,12 @@ describe("tab route resolution", () => {
     expect(resolve("/(tabs)/navidrome", at("dashboard", "search")).group).toBe("(navidrome)");
   });
 
+  it("keeps the Releasing Soon widget sources in the Settings stack", () => {
+    const result = resolve("/settings/releasing-soon", at("settings", "settings"));
+    expect(result.group).toBe("(settings)");
+    expect(result.chain).toEqual([INTERNAL_SLOT_NAME, "(tabs)", "(settings)", "settings/releasing-soon"]);
+  });
+
   it("keeps the dashboard editor on the root stack", () => {
     expect(resolve("/dashboard-edit/x", at("plex", "plex")).chain).toEqual([
       INTERNAL_SLOT_NAME, "dashboard-edit/[id]",
