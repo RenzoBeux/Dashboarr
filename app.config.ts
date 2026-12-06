@@ -211,6 +211,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-image",
     "expo-secure-store",
     "expo-sharing",
+    "expo-status-bar",
     [
       // SDK 56 stopped reading the top-level `splash` and `android.splash`
       // keys, so the splash lives here. Values reproduce what SDK 54 generated
