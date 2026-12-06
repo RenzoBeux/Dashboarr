@@ -31,7 +31,7 @@ maestro --device emulator-5554 test .maestro
 
 - `smoke/`: one flow per area; `config.yaml` runs these.
 - `subflows/start.yaml`: launch (connects to Metro, skips the first-run intro) and turn Demo Mode on. Every smoke flow starts with it.
-- `subflows/launch.yaml`: connects through a dev launcher URL (`expo-development-client/?url=...`). Its `__expo_disable_fab`, `__expo_disable_onboarding` and `__expo_disable_auto_launch` params hide the floating tools button (it covers the top-right header buttons), skip the dev menu intro and keep the dev menu closed.
+- `subflows/launch.yaml`: connects through a dev launcher URL (`expo-development-client/?url=...`). Its `__expo_disable_fab`, `__expo_disable_onboarding` and `__expo_disable_auto_launch` params hide the floating tools button (it covers the top-right header buttons), skip the dev menu intro and keep the dev menu closed. The params only apply when the URL starts the app, so the subflow stops the app after `launchApp` (which only sets permissions) and lets the URL launch it.
 - `subflows/open.yaml`: open a route through the Dev build's `dashboarr-dev://` scheme, confirming the iOS "Open in" prompt. Navigate this way rather than through the tab bar: tabs are user-configurable, and in dev builds the LogBox toast covers the bar.
 
 ## Rules

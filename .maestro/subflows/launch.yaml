@@ -2,13 +2,17 @@
 # Restarts the app so a flow that failed with a modal open can't block the next.
 appId: com.dashboarr.app.dev
 ---
+# Only applies the permissions: the launcher URL below has to start the app.
 - launchApp:
     permissions:
       notifications: deny
+- stopApp
 # The dev launcher no longer lists a running Metro on its own, and it draws a
 # floating tools button over the top-right header buttons. A launcher URL
 # connects to Metro directly; its __expo_* params hide that button, finish the
-# dev menu onboarding and keep the dev menu from opening at launch. localhost
+# dev menu onboarding and keep the dev menu from opening at launch. They only
+# take effect when the URL starts the app: sent right after launchApp, it
+# arrives before the launcher is ready and the params are dropped. localhost
 # reaches Metro from the iOS simulator, and from Android through adb reverse.
 - runFlow:
     file: open.yaml
