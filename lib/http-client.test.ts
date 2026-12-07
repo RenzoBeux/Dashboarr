@@ -219,6 +219,43 @@ function fetchMock(): jest.Mock {
   });
 }
 
+describe("Glances API version", () => {
+  it("discovers v5 on a proxy path, then switches back to v4 after a rollback", async () => {
+    const baseUrl = "http://glances-version.local/stats";
+    const state = makeState({ getActiveUrl: () => baseUrl });
+    mockStateRef.current = state;
+    let version = 5;
+    const fetchSpy = jest.spyOn(global, "fetch").mockImplementation(async (url) => {
+      const matches = String(url).startsWith(`${baseUrl}/api/${version}/`);
+      return new Response(JSON.stringify(matches ? { total: 12 } : {}), {
+        status: matches ? 200 : 404,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    try {
+      await expect(testServiceConnection("glances", { url: baseUrl }))
+        .resolves.toMatchObject({ kind: "ok" });
+      await expect(serviceRequest("glances", "/mem")).resolves.toEqual({ total: 12 });
+      version = 4;
+      await expect(pingService("glances")).resolves.toEqual(expect.any(Number));
+      await expect(serviceRequest("glances", "/fs")).resolves.toEqual({ total: 12 });
+      expect(fetchSpy.mock.calls.map(([url]) => url)).toEqual([
+        `${baseUrl}/api/4/cpu`,
+        `${baseUrl}/api/5/cpu`,
+        `${baseUrl}/api/5/mem`,
+        `${baseUrl}/api/5/cpu`,
+        `${baseUrl}/api/4/cpu`,
+        `${baseUrl}/api/4/fs`,
+      ]);
+      expect(new Headers(fetchSpy.mock.calls[2][1]?.headers).get("Authorization"))
+        .toBe(`Basic ${btoa("u:p")}`);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+});
+
 describe("serviceRequest — custom header injection", () => {
   let originalFetch: typeof global.fetch;
   let fetchSpy: jest.Mock;

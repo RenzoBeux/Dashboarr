@@ -515,6 +515,43 @@ function apiBasePathFor(serviceId: ServiceId, rpcPath: string | undefined): stri
   return SERVICE_DEFAULTS[serviceId].apiBasePath;
 }
 
+const glancesApiPaths = new Map<string, string>();
+
+function isMissingGlancesRoute(response: Response): boolean {
+  return response.status === 404 ||
+    (response.ok && response.headers.get("content-type")?.includes("text/html") === true);
+}
+
+async function fetchGlances(
+  baseUrl: string,
+  path: string,
+  fetchAtUrl: (url: string) => Promise<Response>,
+  params?: RequestOptions["params"],
+): Promise<{ url: string; response: Response }> {
+  const defaults = SERVICE_DEFAULTS.glances;
+  const cacheKey = baseUrl.replace(/\/+$/, "");
+  const knownPath = glancesApiPaths.get(cacheKey);
+  const apiPath = knownPath ?? defaults.apiBasePath;
+  let url = buildUrl(baseUrl, apiPath, path, params);
+  let response = await fetchAtUrl(url);
+
+  // The CPU probe exists on both versions and can rediscover the API after
+  // an upgrade or rollback. A known server can 404 on a disabled plugin.
+  if (isMissingGlancesRoute(response) && (!knownPath || path === defaults.pingPath)) {
+    const alternatePath = apiPath === "/api/5" ? defaults.apiBasePath : "/api/5";
+    const alternateUrl = buildUrl(baseUrl, alternatePath, path, params);
+    const alternate = await fetchAtUrl(alternateUrl);
+    if (!isMissingGlancesRoute(alternate)) {
+      url = alternateUrl;
+      response = alternate;
+      if (response.ok) glancesApiPaths.set(cacheKey, alternatePath);
+    }
+  } else if (response.ok && !isMissingGlancesRoute(response)) {
+    glancesApiPaths.set(cacheKey, apiPath);
+  }
+  return { url, response };
+}
+
 export async function serviceRequest<T>(
   serviceId: ServiceId,
   path: string,
@@ -701,8 +738,6 @@ export async function serviceRequest<T>(
           ? { ...(params ?? {}), ...authParams }
           : params;
 
-  const url = buildUrl(baseUrl, apiBasePathFor(serviceId, inst.rpcPath), path, finalParams);
-
   // FormData bodies (SAB addfile upload) must keep fetch's own multipart
   // Content-Type — the boundary parameter is generated per-request and a
   // manual header would omit it, breaking the upload.
@@ -726,16 +761,21 @@ export async function serviceRequest<T>(
 
   try {
     const fetchInit = { ...fetchOptions, signal: controller.signal };
-    const response = usesHttpAuth(serviceId)
-      ? await fetchWithDigestRetry(
-          url,
-          fetchInit,
-          headers,
-          secrets.username,
-          secrets.password,
-          digestSessionKey(targetId, baseUrl),
-        )
-      : await fetch(url, { ...fetchInit, headers });
+    const fetchAtUrl = (url: string) =>
+      usesHttpAuth(serviceId)
+        ? fetchWithDigestRetry(
+            url,
+            fetchInit,
+            headers,
+            secrets.username,
+            secrets.password,
+            digestSessionKey(targetId, baseUrl),
+          )
+        : fetch(url, { ...fetchInit, headers });
+    const defaultUrl = buildUrl(baseUrl, apiBasePathFor(serviceId, inst.rpcPath), path, finalParams);
+    const { url, response } = serviceId === "glances"
+      ? await fetchGlances(baseUrl, path, fetchAtUrl, finalParams)
+      : { url: defaultUrl, response: await fetchAtUrl(defaultUrl) };
 
     const contentType = response.headers.get("content-type");
 
@@ -976,13 +1016,17 @@ export async function pingService(
       body = JSON.stringify({ query: "{__typename}" });
       headers.set("Content-Type", "application/json");
     }
-    const response = await fetch(url, {
+    const fetchAtUrl = (url: string) => fetch(url, {
       method,
       body,
       headers,
       signal: controller.signal,
     });
+    const response = serviceId === "glances"
+      ? (await fetchGlances(baseUrl, defaults.pingPath, fetchAtUrl)).response
+      : await fetchAtUrl(url);
     clearTimeout(timeoutId);
+    if (serviceId === "glances" && isMissingGlancesRoute(response)) return null;
     // Any HTTP response (even 4xx) means the service is reachable
     return response.status < 500 ? Date.now() - start : null;
   } catch {
@@ -1885,23 +1929,27 @@ async function runConnectionProbe(
       // user provided creds and the server still rejects, that's auth failure.
       // If the user provided no creds and the server demands them, surface a
       // more helpful "server requires credentials" message instead.
-      const url = buildUrl(baseUrl, defaults.apiBasePath, defaults.pingPath);
       const extra: Record<string, string> = {};
       const basic = basicAuthHeader(username, password);
       if (basic) extra["Authorization"] = basic;
-      const res = await fetchWithDigestRetry(
-        url,
-        { method: "GET", signal },
-        makeHeaders(extra),
-        username,
-        password,
-        digestSessionKey(input.instanceId, baseUrl),
+      const headers = makeHeaders(extra);
+      const { response: res } = await fetchGlances(baseUrl, defaults.pingPath, (url) =>
+        fetchWithDigestRetry(
+          url,
+          { method: "GET", signal },
+          headers,
+          username,
+          password,
+          digestSessionKey(input.instanceId, baseUrl),
+        ),
       );
       if (res.status === 401 || res.status === 403) {
         return classifyUnauthorized(res, username, password);
       }
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
+      if (res.ok && isMissingGlancesRoute(res))
+        return { kind: "unreachable", message: AUTH_PROXY_MESSAGE };
       if (res.ok) return { kind: "ok" };
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }

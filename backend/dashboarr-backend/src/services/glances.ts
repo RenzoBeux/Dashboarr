@@ -22,6 +22,7 @@ export function getGlancesMem(config: StoredServiceConfig): Promise<GlancesMem> 
   return serviceFetch<GlancesMem>(config, "/mem");
 }
 
-export function getGlancesFs(config: StoredServiceConfig): Promise<GlancesFsItem[]> {
-  return serviceFetch<GlancesFsItem[]>(config, "/fs");
+export async function getGlancesFs(config: StoredServiceConfig): Promise<GlancesFsItem[]> {
+  const payload = await serviceFetch<GlancesFsItem[] | { data: GlancesFsItem[] }>(config, "/fs");
+  return Array.isArray(payload) ? payload : payload.data;
 }

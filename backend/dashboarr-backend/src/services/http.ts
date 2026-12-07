@@ -70,6 +70,41 @@ export function buildUrl(
   return url.toString();
 }
 
+const glancesApiPaths = new Map<string, string>();
+
+function isMissingGlancesRoute(response: Response): boolean {
+  return response.status === 404 ||
+    (response.ok && response.headers.get("content-type")?.includes("text/html") === true);
+}
+
+async function fetchGlances(
+  baseUrl: string,
+  path: string,
+  init: RequestInit,
+  params?: FetchOptions["params"],
+): Promise<{ url: string; response: Response }> {
+  const cacheKey = baseUrl.replace(/\/+$/, "");
+  const knownPath = glancesApiPaths.get(cacheKey);
+  const apiPath = knownPath ?? SERVICE_API_BASE.glances;
+  let url = buildUrl(baseUrl, apiPath, path, params);
+  let response = await fetch(url, init);
+
+  // Rediscover the API through the CPU endpoint after a server upgrade.
+  if (isMissingGlancesRoute(response) && (!knownPath || path === SERVICE_PING_PATH.glances)) {
+    const alternatePath = apiPath === "/api/5" ? SERVICE_API_BASE.glances : "/api/5";
+    const alternateUrl = buildUrl(baseUrl, alternatePath, path, params);
+    const alternate = await fetch(alternateUrl, init);
+    if (!isMissingGlancesRoute(alternate)) {
+      url = alternateUrl;
+      response = alternate;
+      if (response.ok) glancesApiPaths.set(cacheKey, alternatePath);
+    }
+  } else if (response.ok && !isMissingGlancesRoute(response)) {
+    glancesApiPaths.set(cacheKey, apiPath);
+  }
+  return { url, response };
+}
+
 /**
  * Injects credentials, returning any query params the caller must merge in.
  * Only Jellyfin uses the return value: see lib/media-server-config.ts in the app.
@@ -237,20 +272,27 @@ export async function serviceFetch<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const url = buildUrl(baseUrl, apiBase, path, { ...(finalParams ?? {}), ...(authParams ?? {}) });
+  const requestParams = { ...(finalParams ?? {}), ...(authParams ?? {}) };
+  const requestUrl = buildUrl(baseUrl, apiBase, path, requestParams);
 
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs ?? DEFAULT_TIMEOUT);
 
   try {
-    const res = await fetch(url, {
+    const init = {
       method: options.method ?? "GET",
       headers,
       body: options.body,
       signal: controller.signal,
-    });
+    };
+    const { url, response: res } = config.id === "glances"
+      ? await fetchGlances(baseUrl, path, init, requestParams)
+      : { url: requestUrl, response: await fetch(requestUrl, init) };
     if (!res.ok) {
       throw new ServiceHttpError(config.id, res.status, url);
+    }
+    if (config.id === "glances" && isMissingGlancesRoute(res)) {
+      throw new Error("Glances returned an HTML page instead of API data");
     }
     const ct = res.headers.get("content-type");
     if (ct?.includes("application/json")) {
@@ -304,7 +346,7 @@ export async function pingService(config: StoredServiceConfig): Promise<boolean>
     const usePost = isNzbget || isTransmission || isDeluge || isUnraid || isRtorrent;
     if (isUnraid) headers.set("Content-Type", "application/json");
     if (isRtorrent) headers.set("Content-Type", "text/xml");
-    const res = await fetch(url, {
+    const init = {
       method: usePost ? "POST" : "GET",
       body: isNzbget
         ? JSON.stringify({ version: "1.1", method: "version", params: [] })
@@ -319,7 +361,11 @@ export async function pingService(config: StoredServiceConfig): Promise<boolean>
                 : undefined,
       headers,
       signal: controller.signal,
-    });
+    };
+    const res = config.id === "glances"
+      ? (await fetchGlances(baseUrl, SERVICE_PING_PATH.glances, init)).response
+      : await fetch(url, init);
+    if (config.id === "glances" && isMissingGlancesRoute(res)) return false;
     return res.status < 500;
   } catch {
     return false;
