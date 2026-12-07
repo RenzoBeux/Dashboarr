@@ -27,19 +27,10 @@ const {
  * no second prebuild needed when switching.
  */
 
-const VARIANT_MARKER = "applicationIdSuffix \".dev\"";
 const APP_SCHEMES = new Set(["dashboarr", "dashboarr-dev"]);
 const SCHEME_PLACEHOLDER = "${appScheme}";
 
-function injectVariantBlock(buildGradle) {
-  if (buildGradle.includes(VARIANT_MARKER)) return buildGradle;
-
-  // Append the variant switch at the end of defaultConfig (anchored on the
-  // closing brace of the buildConfigField line we know is present).
-  buildGradle = buildGradle.replace(
-    /(buildConfigField\s+"String",\s+"REACT_NATIVE_RELEASE_LEVEL"[^\n]*\n)/,
-    `$1
-        if (System.getenv("APP_VARIANT") == "development") {
+const VARIANT_BLOCK = `        if (System.getenv("APP_VARIANT") == "development") {
             applicationIdSuffix ".dev"
             resValue "string", "app_name", "Dashboarr Dev"
             manifestPlaceholders.appScheme = "dashboarr-dev"
@@ -47,11 +38,29 @@ function injectVariantBlock(buildGradle) {
             resValue "string", "app_name", "Dashboarr"
             manifestPlaceholders.appScheme = "dashboarr"
         }
-`
-  );
+`;
+
+// The block as any version of this plugin wrote it. `prebuild --no-clean`
+// keeps an existing android/, whose block can predate lines added since (the
+// appScheme placeholder the manifest now needs), so it is replaced, not kept.
+const EXISTING_VARIANT_BLOCK =
+  /^[ \t]*if \(System\.getenv\("APP_VARIANT"\) == "development"\) \{\n[ \t]*applicationIdSuffix "\.dev"\n[\s\S]*?\} else \{\n[\s\S]*?\n[ \t]*\}\n/m;
+
+function injectVariantBlock(buildGradle) {
+  if (EXISTING_VARIANT_BLOCK.test(buildGradle)) {
+    buildGradle = buildGradle.replace(EXISTING_VARIANT_BLOCK, VARIANT_BLOCK);
+  } else {
+    // Append the variant switch at the end of defaultConfig (anchored on the
+    // closing brace of the buildConfigField line we know is present).
+    buildGradle = buildGradle.replace(
+      /(buildConfigField\s+"String",\s+"REACT_NATIVE_RELEASE_LEVEL"[^\n]*\n)/,
+      `$1\n${VARIANT_BLOCK}`
+    );
+  }
 
   // Wrap the google-services plugin application so dev builds don't fail when
-  // there's no matching client entry for com.dashboarr.app.dev.
+  // there's no matching client entry for com.dashboarr.app.dev. Already
+  // wrapped, the line is indented and doesn't match again.
   buildGradle = buildGradle.replace(
     /^apply plugin: 'com\.google\.gms\.google-services'\s*$/m,
     `if (System.getenv("APP_VARIANT") != "development") {\n    apply plugin: 'com.google.gms.google-services'\n}`
@@ -62,14 +71,23 @@ function injectVariantBlock(buildGradle) {
 
 // Runs after Expo's scheme mod (later-registered mods run first, and Expo's
 // built-in plugins register after the app's), so the scheme is already there.
+// On `prebuild --no-clean` Expo doesn't recognize the placeholder and appends
+// the literal scheme again, so only the first placeholder entry is kept.
 function useSchemePlaceholder(manifest) {
   for (const activity of manifest.manifest.application?.[0]?.activity ?? []) {
     for (const filter of activity["intent-filter"] ?? []) {
-      for (const data of filter.data ?? []) {
-        if (APP_SCHEMES.has(data.$?.["android:scheme"])) {
-          data.$["android:scheme"] = SCHEME_PLACEHOLDER;
+      if (!filter.data) continue;
+      let kept = false;
+      filter.data = filter.data.filter((data) => {
+        const scheme = data.$?.["android:scheme"];
+        if (scheme !== SCHEME_PLACEHOLDER && !APP_SCHEMES.has(scheme)) {
+          return true;
         }
-      }
+        data.$["android:scheme"] = SCHEME_PLACEHOLDER;
+        if (kept) return false;
+        kept = true;
+        return true;
+      });
     }
   }
   return manifest;
