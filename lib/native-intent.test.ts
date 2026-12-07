@@ -3,18 +3,24 @@
 import { isTorrentFileUrl, redirectSystemPath } from "../app/+native-intent";
 
 describe("redirectSystemPath", () => {
-  it("rewrites magnet URIs to the downloads route with the URI encoded", () => {
+  it("rewrites magnet URIs to the downloads route with the URI encoded twice", () => {
     const magnet = "magnet:?xt=urn:btih:abc123&dn=Some+Name&tr=udp://tracker";
     expect(redirectSystemPath({ path: magnet, initial: true })).toBe(
-      `/downloads?magnet=${encodeURIComponent(magnet)}`,
+      `/downloads?magnet=${encodeURIComponent(encodeURIComponent(magnet))}`,
     );
   });
 
-  it("round-trips the magnet URI through URL decoding intact", () => {
-    const magnet = "magnet:?xt=urn:btih:abc123&dn=Some%20Name&tr=udp://tracker";
+  // expo-router decodes the query once while parsing the path and
+  // useLocalSearchParams decodes it a second time.
+  it.each([
+    "magnet:?xt=urn:btih:abc123&dn=Some%20Name&tr=udp://tracker",
+    "magnet:?xt=urn:btih:abc123&dn=Desktop%20%2B%20Extras",
+    "magnet:?xt=urn:btih:abc123&dn=Tom%20%26%20Jerry&tr=http%3A%2F%2Ft.example%2Fa%3Fk%3D1%26j%3D2",
+    "magnet:?xt=urn:btih:abc123&dn=100%25%20Pure",
+  ])("round-trips %s through both decodes intact", (magnet) => {
     const result = redirectSystemPath({ path: magnet, initial: false });
-    const param = new URLSearchParams(result.split("?")[1]).get("magnet");
-    expect(param).toBe(magnet);
+    const parsed = new URLSearchParams(result.split("?")[1]).get("magnet");
+    expect(decodeURIComponent(parsed as string)).toBe(magnet);
   });
 
   // "Open in Dashboarr" (iOS Inbox file:// URL) and Android VIEW intents
