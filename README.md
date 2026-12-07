@@ -123,7 +123,7 @@ The APK is signed with a different key than the Play Store build, so the two can
 
 ### Prerequisites
 
-- [Node.js](https://nodejs.org/) (v18+)
+- [Node.js](https://nodejs.org/) (v22.13+ or v24.3+, required by Expo SDK 58)
 - [pnpm](https://pnpm.io/) (v9+)
 - [Expo CLI](https://docs.expo.dev/get-started/installation/)
 - Android device/emulator or iOS device/simulator
