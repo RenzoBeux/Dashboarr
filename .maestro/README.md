@@ -16,11 +16,11 @@ cd ios && APP_VARIANT=development xcodebuild -workspace DashboarrDev.xcworkspace
 xcrun simctl install <udid> build/dd/Build/Products/Debug-iphonesimulator/DashboarrDev.app
 ```
 
-On the Android emulator (AVD `dashboarr_smoke`, Android 36 arm64), prebuild the Dev variant (so the manifest registers `dashboarr-dev://`), build, and install by serial, so nothing lands on a phone that is also connected:
+On the Android emulator (AVD `dashboarr_smoke`, Android 36 arm64), prebuild, build the Dev variant, and install by serial, so nothing lands on a phone that is also connected. Any `android/` prebuild works: `APP_VARIANT` at Gradle time picks both the `.dev` package id and the `dashboarr-dev://` scheme.
 
 ```sh
 emulator -avd dashboarr_smoke -no-window -no-audio &
-APP_VARIANT=development npx expo prebuild --platform android --no-install
+npx expo prebuild --platform android --no-install
 cd android && APP_VARIANT=development ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
 adb -s emulator-5554 install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s emulator-5554 reverse tcp:8081 tcp:8081
