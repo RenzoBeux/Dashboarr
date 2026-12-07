@@ -8,6 +8,7 @@ import {
   useWindowDimensions,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
+  type ScrollViewInstance,
 } from "react-native";
 import {
   Layers,
@@ -69,7 +70,7 @@ export function WorkspaceIntroOverlay({
   const cardWidth = Math.round(screenWidth * 0.92);
 
   const [step, setStep] = useState(0);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   // Reset to step 0 every time the overlay re-opens (e.g. from "Show workspace
   // tour" in Settings).

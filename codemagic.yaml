@@ -12,7 +12,7 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: com.dashboarr.app
-      node: 20
+      node: 22
       xcode: 26.4
       cocoapods: 1.16.2
       vars:

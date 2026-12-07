@@ -1,8 +1,11 @@
-import { findFocusedRoute } from "@react-navigation/native";
+import { findFocusedRoute } from "expo-router/react-navigation";
 import { INTERNAL_SLOT_NAME } from "expo-router/build/constants";
 import { getStateFromPath } from "expo-router/build/fork/getStateFromPath";
 import { getReactNavigationConfig } from "expo-router/build/getReactNavigationConfig";
 import { getRoutes } from "expo-router/build/getRoutesCore";
+import { createSeededRootState } from "expo-router/build/global-state/createSeededNavigationState";
+import { withLoadedLayouts } from "expo-router/build/layoutAnchor";
+import { findRouteNodeByName, getValidInitialRouteName } from "expo-router/build/routeNode";
 import { inMemoryContext } from "expo-router/build/testing-library/context-stubs";
 import { ALL_TAB_ROUTE_IDS, TAB_STACK_ANCHORS } from "@/lib/tab-routes";
 import { SHARED_TAB_LAYOUT, listAppRouteFiles } from "@/lib/testing/app-route-files";
@@ -47,8 +50,20 @@ const config = { screens: { [INTERNAL_SLOT_NAME]: { path: "", ...navConfig } } }
 type AnyRoute = { name: string; params?: object; state?: AnyState };
 type AnyState = { index?: number; routes: AnyRoute[] };
 
+/**
+ * Resolve an href the way the app does. With no segments it is a cold start:
+ * since expo-router 58 the parsed state no longer carries the stack anchors,
+ * they are seeded on top of it (useLinking's getInitialState runs exactly
+ * this). With segments it is an in-app push from that screen, where the
+ * parsed state decides the tab group.
+ */
 function resolve(href: string, segments: string[] = []) {
-  const state = getStateFromPath(href, config as never, segments) as AnyState | undefined;
+  const parsed = getStateFromPath(href, config as never, segments);
+  const state = (
+    segments.length === 0 && parsed
+      ? withLoadedLayouts(() => createSeededRootState(parsed as never, routeNode!))
+      : parsed
+  ) as AnyState | undefined;
   if (!state) throw new Error(`unresolved href ${href} from [${segments.join(", ")}]`);
   // Focused route at each navigator level, e.g. ["__root", "(tabs)", "(tv)", "series/[id]"],
   // and the state of each level: [0] root slot, [1] root stack, [2] tabs, [3] the tab's stack.
@@ -73,9 +88,12 @@ const at = (group: string, ...rest: string[]) => ["(tabs)", `(${group})`, ...res
 
 describe("tab route resolution", () => {
   it("anchors every tab group's stack on its root screen", () => {
-    const tabs = navConfig.screens["(tabs)"] as { screens: Record<string, { initialRouteName?: string }> };
+    const tabs = findRouteNodeByName(routeNode!, "(tabs)");
+    if (!tabs) throw new Error("no (tabs) layout in the route tree");
     for (const id of ALL_TAB_ROUTE_IDS) {
-      expect({ id, anchor: tabs.screens[`(${id})`]?.initialRouteName }).toEqual({ id, anchor: id });
+      const group = findRouteNodeByName(tabs, `(${id})`);
+      const anchor = group ? withLoadedLayouts(() => getValidInitialRouteName(group)) : undefined;
+      expect({ id, anchor }).toEqual({ id, anchor: id });
     }
   });
 

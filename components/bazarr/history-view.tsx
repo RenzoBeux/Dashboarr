@@ -200,7 +200,7 @@ export function BazarrHistoryView({
             <View className="py-4">
               <ActivityIndicator size="small" color={tc("#a1a1aa")} />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={() => history.hasMore && history.loadMore()}
         onEndReachedThreshold={0.5}

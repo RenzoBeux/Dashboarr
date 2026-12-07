@@ -95,7 +95,7 @@ function CollectionTile({
         {showImage && (
           <Image
             source={{ uri: item.imageUrl! }}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             contentFit="cover"
             cachePolicy="memory-disk"
             transition={200}

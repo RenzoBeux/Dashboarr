@@ -3,20 +3,10 @@
 # directly.
 appId: com.dashboarr.app.dev
 ---
+- openLink: dashboarr-dev://${ROUTE}
 - runFlow:
     when:
       platform: iOS
+      visible: "Open in .*Dashboarr Dev.*"
     commands:
-      - openLink: dashboarr-dev://${ROUTE}
-      - runFlow:
-          when:
-            visible: "Open in .*Dashboarr Dev.*"
-          commands:
-            - tapOn: "Open"
-# The Android Dev build keeps the prod "dashboarr" scheme: plugins/withDevVariant
-# only swaps the package id at Gradle time, so its manifest is the prod one.
-- runFlow:
-    when:
-      platform: Android
-    commands:
-      - openLink: dashboarr://${ROUTE}
+      - tapOn: "Open"

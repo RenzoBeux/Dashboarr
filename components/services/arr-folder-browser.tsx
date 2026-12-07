@@ -216,7 +216,7 @@ export function ArrFolderBrowser({ service, instanceId }: ArrFolderBrowserProps)
               ) : null}
               {rootHint ? <ImportHint text={rootHint} /> : null}
             </View>
-          ) : null
+          ) : undefined
         }
         renderItem={({ item }) => (
           <Pressable
@@ -249,7 +249,7 @@ export function ArrFolderBrowser({ service, instanceId }: ArrFolderBrowserProps)
               title="No folders here"
               message="It has no subfolders, or it doesn't exist on the server. Its files can still be scanned."
             />
-          ) : null
+          ) : undefined
         }
         refreshControl={
           <RefreshControl

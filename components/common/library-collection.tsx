@@ -96,7 +96,7 @@ export function LibraryCollection<T>({
       }
       numColumns={poster ? columns : 1}
       columnWrapperStyle={poster ? { gap, marginBottom: gap } : undefined}
-      ListHeaderComponent={ListHeaderComponent}
+      ListHeaderComponent={ListHeaderComponent ?? undefined}
       ListEmptyComponent={emptyComponent}
       refreshControl={refreshControl}
       contentContainerStyle={contentContainerStyle}

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { View, Pressable, ScrollView, TextInput } from "react-native";
+import { View, Pressable, ScrollView, TextInput, type TextInputInstance } from "react-native";
 import { LayoutGrid, List, Search, X } from "lucide-react-native";
 import { ServiceHeader } from "@/components/common/service-header";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -172,7 +172,7 @@ function LibrarySearchRow({
   autoFocus: boolean;
 }) {
   const tc = useThemeColor();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   useEffect(() => {
     if (!autoFocus) return;
     // Focus once the row has mounted, so the keyboard opens with it.

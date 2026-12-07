@@ -154,7 +154,7 @@ export default function PiholeQueriesScreen() {
         )}
         ItemSeparatorComponent={() => <View className="h-3" />}
         ListEmptyComponent={
-          isInitialLoading ? null : (
+          isInitialLoading ? undefined : (
             <EmptyState
               title="No queries"
               message={
@@ -170,7 +170,7 @@ export default function PiholeQueriesScreen() {
             <View className="py-4 items-center">
               <Spinner size={18} />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={loadMore}
         onEndReachedThreshold={0.4}

@@ -61,12 +61,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   orientation: "portrait",
   icon: "./assets/icon.png",
   userInterfaceStyle: "dark",
-  newArchEnabled: true,
-  splash: {
-    image: "./assets/splash.png",
-    resizeMode: "cover",
-    backgroundColor: "#09090b",
-  },
   // EAS Update — OTA JS/asset updates shipped via `eas update --branch <channel>`.
   // Binary and update must share the same runtimeVersion; bumping the native
   // `version` (or adding any native code) cuts a new runtime and requires a
@@ -157,16 +151,6 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
   },
   android: {
-    // Android 12+ ignores full-screen splash images — the system splash is a
-    // small centered icon (~288dp). Feeding it the tall splash.png shrinks the
-    // badge to a speck (reported on Honor Magic 6 Pro), so Android gets the
-    // badge-only square art instead; iOS keeps the full-screen splash above.
-    // scripts/generate-icon.js also writes the density drawables directly.
-    splash: {
-      image: "./assets/adaptive-icon.png",
-      resizeMode: "contain",
-      backgroundColor: "#09090b",
-    },
     adaptiveIcon: {
       foregroundImage: "./assets/adaptive-icon.png",
       // Android 13+ themed icons: with the system's themed-icons toggle on,
@@ -224,17 +208,41 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   },
   plugins: [
     "expo-router",
+    "expo-image",
     "expo-secure-store",
+    "expo-sharing",
+    "expo-status-bar",
+    [
+      // SDK 56 stopped reading the top-level `splash` and `android.splash`
+      // keys, so the splash lives here. Values reproduce what SDK 54 generated
+      // from those keys (imageWidth 200, legacy full-screen image on iOS).
+      "expo-splash-screen",
+      {
+        image: "./assets/splash.png",
+        resizeMode: "cover",
+        backgroundColor: "#09090b",
+        imageWidth: 200,
+        ios: { enableFullScreenImage_legacy: true },
+        // Android 12+ ignores full-screen splash images: the system splash is
+        // a small centered icon (~288dp). Feeding it the tall splash.png
+        // shrinks the badge to a speck (reported on Honor Magic 6 Pro), so
+        // Android gets the badge-only square art instead.
+        // scripts/generate-icon.js also writes the density drawables directly.
+        android: {
+          image: "./assets/adaptive-icon.png",
+          resizeMode: "contain",
+        },
+      },
+    ],
     "expo-web-browser",
     "expo-localization",
     "./plugins/withAndroidSigning",
     "./plugins/withCleartextTraffic",
     "./plugins/withDevVariant",
-    "./plugins/withFmtConstevalFix",
     "./plugins/withGradleJvmArgs",
     "./plugins/withInsecureTls",
     "./plugins/withPodsDeploymentTarget",
-    "./plugins/withSceneLifecycle",
+    "./plugins/withReleaseMinifyOff",
     [
       "expo-location",
       {

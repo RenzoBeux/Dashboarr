@@ -78,11 +78,11 @@ export default function PlexLibraryScreen() {
         numColumns={columns}
         columnWrapperStyle={{ gap, marginBottom: gap }}
         ListHeaderComponent={header}
-        ListEmptyComponent={empty}
+        ListEmptyComponent={empty ?? undefined}
         ListFooterComponent={
           isFetchingNextPage ? (
             <ActivityIndicator style={{ paddingVertical: 16 }} color={tc("#a1a1aa")} />
-          ) : null
+          ) : undefined
         }
         // isFetching, not isFetchingNextPage: fetchNextPage cancels an
         // in-flight refetch, which would mix stale and fresh pages.

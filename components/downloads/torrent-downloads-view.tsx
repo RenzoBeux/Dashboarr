@@ -10,7 +10,7 @@ import {
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { toast, toastError } from "@/components/ui/toast";
 import { useRouter, useFocusEffect } from "expo-router";
 import {
@@ -656,7 +656,7 @@ export function TorrentDownloadsView({
             <ErrorBanner error={error} title="Failed to load torrents" />
           ) : showEmpty ? (
             <EmptyState title="No torrents" message={`No ${filter} torrents found`} />
-          ) : null
+          ) : undefined
         }
         ListFooterComponent={
           isFetchingNextPage ? (
@@ -679,7 +679,7 @@ export function TorrentDownloadsView({
                 Couldn't load more — tap to retry
               </Text>
             </Pressable>
-          ) : null
+          ) : undefined
         }
         contentContainerStyle={{
           paddingHorizontal: 16,

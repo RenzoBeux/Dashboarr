@@ -103,7 +103,7 @@ export async function inspectTorrentFile(
     Paths.cache,
     `torrent-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.torrent`,
   );
-  copy.write(bytes);
+  await copy.write(bytes);
   return {
     uri: copy.uri,
     sourceUri: uri,

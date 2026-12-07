@@ -107,7 +107,7 @@ function LibraryPager({
   const { width } = useWindowDimensions();
   const safeAreaEdges = useScreenSafeAreaEdges();
   const activeIndex = sections.indexOf(activeSection);
-  const scrollRef = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
+  const scrollRef = useRef<Animated.ScrollView>(null);
   // Live horizontal scroll position (0..(n-1)*width), used to drive the
   // segmented control's sliding highlight so it tracks the swipe.
   const scrollX = useSharedValue(activeIndex * width);

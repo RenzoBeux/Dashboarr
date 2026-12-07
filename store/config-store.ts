@@ -2883,7 +2883,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     await yieldToPaint();
     const file = new File(Paths.cache, "dashboarr-config.json");
     file.create({ overwrite: true });
-    file.write(JSON.stringify(envelope, null, 2));
+    await file.write(JSON.stringify(envelope, null, 2));
 
     if (!(await Sharing.isAvailableAsync())) {
       throw new Error("Sharing is not available on this device");

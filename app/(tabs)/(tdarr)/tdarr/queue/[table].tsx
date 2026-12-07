@@ -229,7 +229,7 @@ function QueueList({ tableId, label }: { tableId: TdarrStatusTableId; label: str
             <View className="py-4 items-center">
               <Spinner size={18} />
             </View>
-          ) : null
+          ) : undefined
         }
         onEndReached={() => {
           if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();

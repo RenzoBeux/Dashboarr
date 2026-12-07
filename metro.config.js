@@ -1,6 +1,15 @@
 const { getDefaultConfig } = require("expo/metro-config");
 const { withNativeWind } = require("nativewind/metro");
 
+// Keep React Native's fetch. Since SDK 56 Expo installs expo/fetch as the
+// global fetch, which bypasses the networking stack our insecure-tls module
+// hooks (RCTHTTPRequestHandler on iOS, OkHttpClientProvider on Android), so
+// hosts with a self-signed certificate would stop working. The flag is
+// inlined at bundle time; setting it here covers every bundling path (dev
+// server, expo export, the Gradle/Xcode embed step) because Metro's
+// transform workers inherit this process's environment.
+process.env.EXPO_PUBLIC_USE_RN_FETCH ??= "1";
+
 const config = getDefaultConfig(__dirname);
 
 // react-native-svg-transformer: import SVGs as React components.

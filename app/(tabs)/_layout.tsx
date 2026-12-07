@@ -23,6 +23,15 @@ import {
 const TAB_ICON_SIZE = 24;
 const INACTIVE_COLOR = "#71717a";
 
+// Hides a tab's bar button while keeping its route reachable. Not `href: null`:
+// since expo-router 58 that marks the tab hidden, and the navigator redirects
+// any hidden tab that gains focus back to the initial tab, so cards, service
+// tiles and links could no longer open an unpinned tab.
+const HIDDEN_TAB_OPTIONS = {
+  tabBarItemStyle: { display: "none" },
+  tabBarButton: () => null,
+} as const;
+
 export default function TabLayout() {
   const bottom = useBottomInset();
   const router = useRouter();
@@ -73,7 +82,7 @@ export default function TabLayout() {
   // order they're declared — so to reflect the user's pin reorder controls in
   // the bar we have to declare pinned routes first. Tabs not in the pinned
   // set are still declared (so the route exists for deep-links from widget
-  // cards) but with `href: null`, which hides them from the bar.
+  // cards) but with HIDDEN_TAB_OPTIONS, which hides them from the bar.
   //
   // Each screen is the tab's group, "(tv)" rather than "tv": the group's
   // shared _layout.tsx gives the tab its own stack (#330). Re-tapping the
@@ -142,7 +151,7 @@ export default function TabLayout() {
             key={name}
             name={tabGroupName(name)}
             options={{
-              href: visible ? undefined : null,
+              ...(visible ? null : HIDDEN_TAB_OPTIONS),
               title: TAB_LABELS[name],
               tabBarAccessibilityLabel: TAB_LABELS[name],
               tabBarIcon: ({ color }) => (

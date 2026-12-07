@@ -14,7 +14,7 @@ const path = require("path");
 // their podspec declared. Those are the four that fail the archive here:
 //   RNSVG-RNSVGFilters (12.4), RNCAsyncStorage-RNCAsyncStorage_resources (13.4),
 //   SDWebImage-SDWebImage (9.0), ReachabilitySwift-ReachabilitySwift (12.0).
-// Every other target in the Pods project is already at 15.1.
+// Every other target in the Pods project is already at the app's floor (16.4 since SDK 56).
 //
 // Fix: after the Pods project is generated, raise every build configuration in
 // it to the Podfile's iOS platform floor. `installer.pods_project.targets`
@@ -25,7 +25,7 @@ const path = require("path");
 const MARKER = "# pods-deployment-target";
 const PATCH = `
   ${MARKER}
-  pods_min_ios = podfile_properties['ios.deploymentTarget'] || '15.1'
+  pods_min_ios = podfile_properties['ios.deploymentTarget'] || '16.4'
   installer.pods_project.targets.each do |pods_target|
     pods_target.build_configurations.each do |pods_config|
       current = pods_config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'].to_f
@@ -35,17 +35,10 @@ const PATCH = `
 `;
 
 // Injected at the *top* of post_install, right after `post_install do
-// |installer|`, rather than at the end like plugins/withFmtConstevalFix.js.
-// That plugin finds its insertion point by counting `do`/`end` keywords, which
-// only balances on a pristine Podfile — its own snippet closes an `if` and an
-// `unless`, so a second end-seeking patch would land in the middle of it. An
-// anchor on the opening line needs no counting and can't drift. Nothing in
-// `react_native_post_install` lowers a deployment target (it only ever raises
-// one, and never looks at resource bundles), so running before it is safe.
-//
-// The snippet is deliberately written with no `if`/`unless` — its `do` and
-// `end` keywords balance, so withFmtConstevalFix's counter still finds the real
-// end of post_install no matter which of the two plugins runs first.
+// |installer|`. An anchor on the opening line needs no `do`/`end` counting and
+// can't drift. Nothing in `react_native_post_install` lowers a deployment
+// target (it only ever raises one, and never looks at resource bundles), so
+// running before it is safe.
 const ANCHOR_RE = /post_install\s+do\s+\|installer\|/;
 
 function withPodsDeploymentTarget(config) {

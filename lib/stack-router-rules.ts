@@ -2,12 +2,15 @@ import type {
   NavigationAction,
   ParamListBase,
   Router,
+  RouterConfigOptions,
   StackNavigationState,
-} from "@react-navigation/native";
+} from "expo-router/react-navigation";
 
 type StackState = StackNavigationState<ParamListBase>;
-type StackRouter = Router<StackState, NavigationAction>;
-export type StackRouterOverride = (original: StackRouter) => Partial<StackRouter>;
+/** The shape of a navigator's `UNSTABLE_router` prop for a stack. */
+export type StackRouterOverride = <Action extends NavigationAction>(
+  original: Router<StackState, Action>,
+) => Partial<Router<StackState, Action>>;
 
 /**
  * "Navigate to this stack's root" must mean "pop back to it", never "push a
@@ -39,21 +42,17 @@ export function rewriteRootNavigation(
   return { ...action, type: "NAVIGATE", payload: { ...payload, pop: true } };
 }
 
-/** Composes the pop-to-root rule over another router override (expo's own). */
-export function withPopToRootRule(
-  rootNames: ReadonlySet<string>,
-  base: StackRouterOverride,
-): StackRouterOverride {
-  return (original) => {
-    const composed: StackRouter = { ...original, ...base(original) };
-    return {
-      ...composed,
-      getStateForAction: (state, action, options) =>
-        composed.getStateForAction(
-          state,
-          rewriteRootNavigation(state, action, rootNames),
-          options,
-        ),
-    };
-  };
+/**
+ * The pop-to-root rule as an `UNSTABLE_router` override, applied over the
+ * router of expo-router's <Stack>.
+ */
+export function withPopToRootRule(rootNames: ReadonlySet<string>): StackRouterOverride {
+  return <Action extends NavigationAction>(original: Router<StackState, Action>) => ({
+    getStateForAction: (state: StackState, action: Action, options: RouterConfigOptions) =>
+      original.getStateForAction(
+        state,
+        rewriteRootNavigation(state, action, rootNames) as Action,
+        options,
+      ),
+  });
 }
