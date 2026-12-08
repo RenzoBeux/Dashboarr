@@ -82,6 +82,14 @@ describe("Glances v5 payloads", () => {
     expect(disks[0]).toMatchObject({ read_bytes: 1000, write_bytes: 600, time_since_update: 2 });
     expect(rankedInterfaces(await getNet())).toMatchObject([{ rx: 400, tx: 200 }]);
   });
+
+  it("treats a plugin that has not updated since startup as empty", async () => {
+    const request = jest.mocked(serviceRequest);
+    const collections = [getFs, getPerCpu, getGpu, getContainers, getTemperatures, getDiskIO, getNet];
+    collections.forEach(() => request.mockResolvedValueOnce(null));
+
+    for (const get of collections) await expect(get()).resolves.toEqual([]);
+  });
 });
 
 function iface(

@@ -14,7 +14,8 @@ import type {
 
 // Per-instance routing: every function takes an optional `instanceId`.
 
-// Glances 4 returns a bare array. Glances 5 wraps it with the sample interval.
+// Glances 4 returns a bare array. Glances 5 wraps it with the sample interval,
+// and answers `200 null` for a plugin that has not updated since startup.
 interface GlancesCollection<T> {
   data: T[];
   time_since_update: number;
@@ -74,6 +75,8 @@ export async function getDiskIO(instanceId?: string): Promise<GlancesDiskIOItem[
     "glances", "/diskio", { instanceId },
   );
   if (Array.isArray(payload)) return payload;
+  // v5 answers `200 null` until the plugin's first update after startup.
+  if (!Array.isArray(payload?.data)) return [];
 
   // In v5 the byte and operation counters are already per second. Keep the
   // rates and restore the sample deltas used by the disk I/O rows.
@@ -98,6 +101,7 @@ export async function getNet(instanceId?: string): Promise<GlancesNetItem[]> {
     "glances", "/network", { instanceId },
   );
   if (Array.isArray(payload)) return payload;
+  if (!Array.isArray(payload?.data)) return [];
 
   const interval = payload.time_since_update;
   return payload.data.map((net) => ({
