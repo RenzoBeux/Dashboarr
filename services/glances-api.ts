@@ -14,12 +14,25 @@ import type {
 
 // Per-instance routing: every function takes an optional `instanceId`.
 
+// Glances 4 returns a bare array. Glances 5 wraps it with the sample interval,
+// and answers `200 null` for a plugin that has not updated since startup.
+interface GlancesCollection<T> {
+  data: T[];
+  time_since_update: number;
+}
+
+async function getCollection<T>(path: string, instanceId?: string): Promise<T[]> {
+  const payload = await serviceRequest<T[] | GlancesCollection<T>>("glances", path, { instanceId });
+  if (Array.isArray(payload)) return payload;
+  return Array.isArray(payload?.data) ? payload.data : [];
+}
+
 export function getCpu(instanceId?: string): Promise<GlancesCpu> {
   return serviceRequest<GlancesCpu>("glances", "/cpu", { instanceId });
 }
 
 export function getPerCpu(instanceId?: string): Promise<GlancesPerCpuItem[]> {
-  return serviceRequest<GlancesPerCpuItem[]>("glances", "/percpu", { instanceId });
+  return getCollection<GlancesPerCpuItem>("/percpu", instanceId);
 }
 
 export function getLoad(instanceId?: string): Promise<GlancesLoad> {
@@ -52,16 +65,56 @@ export function isRealDisk(item: GlancesFsItem): boolean {
 }
 
 export async function getFs(instanceId?: string): Promise<GlancesFsItem[]> {
-  const all = await serviceRequest<GlancesFsItem[]>("glances", "/fs", { instanceId });
+  const all = await getCollection<GlancesFsItem>("/fs", instanceId);
   return all.filter(isRealDisk);
 }
 
-export function getDiskIO(instanceId?: string): Promise<GlancesDiskIOItem[]> {
-  return serviceRequest<GlancesDiskIOItem[]>("glances", "/diskio", { instanceId });
+export async function getDiskIO(instanceId?: string): Promise<GlancesDiskIOItem[]> {
+  type DiskRate = Omit<GlancesDiskIOItem, "time_since_update">;
+  const payload = await serviceRequest<GlancesDiskIOItem[] | GlancesCollection<DiskRate>>(
+    "glances", "/diskio", { instanceId },
+  );
+  if (Array.isArray(payload)) return payload;
+  // v5 answers `200 null` until the plugin's first update after startup.
+  if (!Array.isArray(payload?.data)) return [];
+
+  // In v5 the byte and operation counters are already per second. Keep the
+  // rates and restore the sample deltas used by the disk I/O rows.
+  const interval = payload.time_since_update;
+  return payload.data.map((disk) => ({
+    ...disk,
+    time_since_update: interval,
+    read_bytes_rate_per_sec: disk.read_bytes,
+    write_bytes_rate_per_sec: disk.write_bytes,
+    read_bytes: disk.read_bytes * interval,
+    write_bytes: disk.write_bytes * interval,
+    read_count: disk.read_count * interval,
+    write_count: disk.write_count * interval,
+  }));
 }
 
-export function getNet(instanceId?: string): Promise<GlancesNetItem[]> {
-  return serviceRequest<GlancesNetItem[]>("glances", "/network", { instanceId });
+export async function getNet(instanceId?: string): Promise<GlancesNetItem[]> {
+  type NetworkRate = Omit<GlancesNetItem, "time_since_update"> & {
+    bytes_speed_rate_per_sec?: number;
+  };
+  const payload = await serviceRequest<GlancesNetItem[] | GlancesCollection<NetworkRate>>(
+    "glances", "/network", { instanceId },
+  );
+  if (Array.isArray(payload)) return payload;
+  if (!Array.isArray(payload?.data)) return [];
+
+  const interval = payload.time_since_update;
+  return payload.data.map((net) => ({
+    ...net,
+    time_since_update: interval,
+    bytes_recv_rate_per_sec: net.bytes_recv,
+    bytes_sent_rate_per_sec: net.bytes_sent,
+    bytes_recv: net.bytes_recv * interval,
+    bytes_sent: net.bytes_sent * interval,
+    speed: net.bytes_speed_rate_per_sec === undefined
+      ? undefined
+      : net.bytes_speed_rate_per_sec * 8,
+  }));
 }
 
 // Loopback carries local inter-service traffic, not the server's actual
@@ -205,7 +258,7 @@ export async function getGpu(instanceId?: string): Promise<GlancesGpuItem[]> {
   // Hosts without a GPU return an empty list; if the plugin is disabled the
   // endpoint can 404, so swallow that into [] rather than surfacing as error.
   try {
-    return await serviceRequest<GlancesGpuItem[]>("glances", "/gpu", { instanceId });
+    return await getCollection<GlancesGpuItem>("/gpu", instanceId);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) return [];
     throw e;
@@ -216,7 +269,7 @@ export async function getContainers(instanceId?: string): Promise<GlancesContain
   // The containers plugin 404s when no engine (Docker/Podman) is installed or
   // the plugin is disabled — treat that as "no containers" rather than error.
   try {
-    return await serviceRequest<GlancesContainerItem[]>("glances", "/containers", { instanceId });
+    return await getCollection<GlancesContainerItem>("/containers", instanceId);
   } catch (e) {
     if (e instanceof HttpError && e.status === 404) return [];
     throw e;
@@ -225,9 +278,15 @@ export async function getContainers(instanceId?: string): Promise<GlancesContain
 
 export async function getTemperatures(instanceId?: string): Promise<GlancesTemperature[]> {
   try {
-    const sensors = await serviceRequest<unknown>("glances", "/sensors", { instanceId });
-    if (!Array.isArray(sensors)) return [];
-    return sensors.filter((sensor): sensor is GlancesTemperature =>
+    const sensors = await getCollection<{
+      type: string;
+      unit: string;
+      label: string;
+      value: number;
+      warning?: number | null;
+      critical?: number | null;
+    } | null>("/sensors", instanceId);
+    return sensors.filter((sensor): sensor is NonNullable<typeof sensor> =>
       sensor != null &&
       (sensor.type === "temperature_core" || sensor.type === "temperature_hdd" ||
         sensor.type === "SensorType.CPU_TEMP" || sensor.type === "SensorType.HDD_TEMP") &&

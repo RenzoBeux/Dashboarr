@@ -27,6 +27,12 @@ jest.mock("@/lib/http-client", () => ({
 import { HttpError, serviceRequest } from "@/lib/http-client";
 import {
   cpuTemperature,
+  getContainers,
+  getDiskIO,
+  getFs,
+  getGpu,
+  getNet,
+  getPerCpu,
   getTemperatures,
   temperatureLevel,
   diskIoRateMap,
@@ -37,6 +43,54 @@ import {
   NETWORK_INTERFACES_ALL,
 } from "@/services/glances-api";
 import type { GlancesDiskIOItem, GlancesNetItem } from "@/lib/types";
+
+describe("Glances v5 payloads", () => {
+  it("unwraps the collections used by the screen and dashboard", async () => {
+    const volumes = [
+      { mnt_point: "/", fs_type: "ext4" },
+      { mnt_point: "/run", fs_type: "tmpfs" },
+    ];
+    const cores = [{ cpu_number: 0, total: 12 }];
+    const gpu = [{ gpu_id: "intel0", temperature: 46 }];
+    const containers = [{ id: "nginx", name: "nginx", status: "running" }];
+    const temperatures = [{ label: "CPU", value: 45, type: "temperature_core", unit: "C" }];
+    const request = jest.mocked(serviceRequest);
+    for (const data of [volumes, cores, gpu, containers, temperatures]) {
+      request.mockResolvedValueOnce({ data, time_since_update: 2 });
+    }
+
+    await expect(getFs()).resolves.toEqual([volumes[0]]);
+    await expect(getPerCpu()).resolves.toEqual(cores);
+    await expect(getGpu()).resolves.toEqual(gpu);
+    await expect(getContainers()).resolves.toEqual(containers);
+    await expect(getTemperatures()).resolves.toEqual(temperatures);
+  });
+
+  it("uses v5 throughput without dividing by the sample interval again", async () => {
+    const request = jest.mocked(serviceRequest);
+    request.mockResolvedValueOnce({
+      data: [{ disk_name: "sda", read_bytes: 500, write_bytes: 300, read_count: 2, write_count: 1 }],
+      time_since_update: 2,
+    });
+    request.mockResolvedValueOnce({
+      data: [{ interface_name: "eth0", is_up: true, bytes_recv: 400, bytes_sent: 200 }],
+      time_since_update: 2,
+    });
+
+    const disks = await getDiskIO();
+    expect(diskIoRateMap(disks).get("sda")).toEqual({ read: 500, write: 300 });
+    expect(disks[0]).toMatchObject({ read_bytes: 1000, write_bytes: 600, time_since_update: 2 });
+    expect(rankedInterfaces(await getNet())).toMatchObject([{ rx: 400, tx: 200 }]);
+  });
+
+  it("treats a plugin that has not updated since startup as empty", async () => {
+    const request = jest.mocked(serviceRequest);
+    const collections = [getFs, getPerCpu, getGpu, getContainers, getTemperatures, getDiskIO, getNet];
+    collections.forEach(() => request.mockResolvedValueOnce(null));
+
+    for (const get of collections) await expect(get()).resolves.toEqual([]);
+  });
+});
 
 function iface(
   interface_name: string,
