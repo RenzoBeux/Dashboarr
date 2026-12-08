@@ -47,7 +47,11 @@ export function isTorrentFileUrl(url: string): boolean {
 export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
   try {
     if (path.startsWith("magnet:")) {
-      return `/downloads?magnet=${encodeURIComponent(path)}`;
+      // Encoded twice on purpose: expo-router decodes the query once while
+      // parsing the path and useLocalSearchParams decodes it again, so a
+      // single encode turns an escaped `%2B` or `%26` in dn/tr into a bare
+      // `+` or `&`.
+      return `/downloads?magnet=${encodeURIComponent(encodeURIComponent(path))}`;
     }
     if (isTorrentFileUrl(path)) {
       return `/downloads?torrentFile=${encodeURIComponent(path)}`;
