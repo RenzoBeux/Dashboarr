@@ -69,11 +69,18 @@ export function filterTokens(parts: (FilterToken | null)[]): FilterToken[] {
   return parts.filter((t): t is FilterToken => t !== null);
 }
 
-/** Name of the search field's filter button, with how many filters are set. */
-export function filterSortA11yLabel(activeCount: number): string {
+/**
+ * Name of the search field's filter button: the current sort (its icon shows
+ * it) and how many filters are set.
+ */
+export function filterSortA11yLabel(
+  activeCount: number,
+  sortLabel?: string,
+): string {
+  const sorted = sortLabel ? `, sorted by ${sortLabel}` : "";
   return activeCount > 0
-    ? `Filter and sort, ${activeCount} ${activeCount === 1 ? "filter" : "filters"} active`
-    : "Filter and sort";
+    ? `Filter and sort${sorted}, ${activeCount} ${activeCount === 1 ? "filter" : "filters"} active`
+    : `Filter and sort${sorted}`;
 }
 
 /**

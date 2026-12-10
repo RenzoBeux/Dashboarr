@@ -72,7 +72,16 @@ export function LibrarySearchField({
   /** Says what is searched ("Search your movies"); the visible text is "Search library". */
   accessibilityLabel: string;
   /** Omit on a screen without a filter sheet (Bazarr): no button, no divider. */
-  filter?: { onPress: () => void; activeCount: number };
+  filter?: {
+    onPress: () => void;
+    activeCount: number;
+    /**
+     * The current sort: the button draws its icon instead of the sliders, so
+     * the sort shows without a chip. Tint and dot still mean only "a filter
+     * is on", which hides items; a sort doesn't.
+     */
+    sort?: { icon: React.ComponentType<any>; label: string };
+  };
 }) {
   const [focused, setFocused] = useState(false);
   const active = (filter?.activeCount ?? 0) > 0;
@@ -110,10 +119,13 @@ export function LibrarySearchField({
               active ? "bg-primary/15" : ""
             }`}
             accessibilityRole="button"
-            accessibilityLabel={filterSortA11yLabel(filter.activeCount)}
+            accessibilityLabel={filterSortA11yLabel(
+              filter.activeCount,
+              filter.sort?.label,
+            )}
           >
             <Icon
-              icon={SlidersHorizontal}
+              icon={filter.sort?.icon ?? SlidersHorizontal}
               size={16}
               color={active ? "#60a5fa" : "#a1a1aa"}
             />

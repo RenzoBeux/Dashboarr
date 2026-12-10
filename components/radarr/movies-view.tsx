@@ -70,6 +70,7 @@ import { useAppTheme } from "@/hooks/use-app-theme";
 import { LibraryToolbar, ToolbarIconButton } from "@/components/common/library-toolbar";
 import { LibrarySearchField } from "@/components/common/library-search-field";
 import { FilterTokenRow } from "@/components/common/filter-token-row";
+import { librarySortIcon } from "@/components/common/library-sort-icon";
 import { choiceToken, filterTokens, tagToken } from "@/lib/library-filter-tokens";
 import { ArrLibraryListRow } from "@/components/common/arr-library-list-row";
 import { useLibraryView } from "@/hooks/use-library-view";
@@ -400,6 +401,10 @@ export const MoviesView = memo(function MoviesView({
             filter={{
               onPress: () => setFilterSortOpen(true),
               activeCount: tokens.length,
+              sort: {
+                icon: librarySortIcon(sort),
+                label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
+              },
             }}
           />
           <FilterTokenRow tokens={tokens} />

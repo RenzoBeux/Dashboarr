@@ -115,6 +115,15 @@ describe("filterSortA11yLabel", () => {
     expect(filterSortA11yLabel(1)).toBe("Filter and sort, 1 filter active");
     expect(filterSortA11yLabel(2)).toBe("Filter and sort, 2 filters active");
   });
+
+  it("names the current sort", () => {
+    expect(filterSortA11yLabel(0, "Title: A → Z")).toBe(
+      "Filter and sort, sorted by Title: A → Z",
+    );
+    expect(filterSortA11yLabel(1, "Recently Added")).toBe(
+      "Filter and sort, sorted by Recently Added, 1 filter active",
+    );
+  });
 });
 
 describe("countHiddenMatches", () => {
