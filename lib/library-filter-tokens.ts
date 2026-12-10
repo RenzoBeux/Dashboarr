@@ -1,6 +1,8 @@
 /**
- * Applied-filter tokens for a library screen: one removable chip per filter or
- * sort that differs from its default, shown under the library search field.
+ * Applied-filter tokens for a library screen: one removable chip per filter
+ * that differs from its default, shown under the library search field. The
+ * sort gets none: it hides nothing, and it is remembered between launches, so
+ * a preferred sort would otherwise light a chip forever (#483 review).
  * Pure, so the Movies and TV screens build them the same way and the rules are
  * unit-tested.
  */
@@ -21,7 +23,7 @@ interface ChoiceOption<K extends string> {
 }
 
 /**
- * A single-choice filter (or the sort) as a token, or null at its default.
+ * A single-choice filter as a token, or null at its default.
  * Options may name their value `key` (FilterSortSheet options) or `value`
  * (MONITOR_FILTER_OPTIONS); both are accepted so callers pass them as they are.
  */
@@ -30,27 +32,18 @@ export function choiceToken<K extends string>(o: {
   value: K;
   defaultValue: K;
   options: readonly ChoiceOption<K>[];
-  /** "sort" chips read "Sorted by …" and reset instead of remove. */
-  kind?: "filter" | "sort";
   reset: () => void;
 }): FilterToken | null {
   if (o.value === o.defaultValue) return null;
   const label =
     o.options.find((opt) => (opt.key ?? opt.value) === o.value)?.label ??
     o.value;
-  return o.kind === "sort"
-    ? {
-        key: o.key,
-        label: `Sorted by ${label}`,
-        a11yLabel: `Reset sort: ${label}`,
-        onRemove: o.reset,
-      }
-    : {
-        key: o.key,
-        label,
-        a11yLabel: `Remove filter: ${label}`,
-        onRemove: o.reset,
-      };
+  return {
+    key: o.key,
+    label,
+    a11yLabel: `Remove filter: ${label}`,
+    onRemove: o.reset,
+  };
 }
 
 /**
@@ -76,10 +69,10 @@ export function filterTokens(parts: (FilterToken | null)[]): FilterToken[] {
   return parts.filter((t): t is FilterToken => t !== null);
 }
 
-/** Name of the search field's filter button, with how many choices are set. */
+/** Name of the search field's filter button, with how many filters are set. */
 export function filterSortA11yLabel(activeCount: number): string {
   return activeCount > 0
-    ? `Filter and sort, ${activeCount} active`
+    ? `Filter and sort, ${activeCount} ${activeCount === 1 ? "filter" : "filters"} active`
     : "Filter and sort";
 }
 

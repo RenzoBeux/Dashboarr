@@ -5,8 +5,8 @@ import { lightHaptic } from "@/lib/haptics";
 import type { FilterToken } from "@/lib/library-filter-tokens";
 
 /**
- * The applied filters under a library search field: one chip per filter or
- * sort that differs from its default, each removed on its own with a tap,
+ * The applied filters under a library search field: one chip per filter
+ * that differs from its default, each removed on its own with a tap,
  * plus "Clear all" once there are two. One scrolling row, so long tag names
  * and UI scale 1.3 never wrap it. Renders nothing at the defaults.
  */
@@ -47,7 +47,7 @@ export function FilterTokenRow({ tokens }: { tokens: FilterToken[] }) {
           hitSlop={6}
           className="px-2 py-1.5 active:opacity-70"
           accessibilityRole="button"
-          accessibilityLabel="Clear all filters and sort"
+          accessibilityLabel="Clear all filters"
         >
           <Text className="text-zinc-400 text-xs font-medium">Clear all</Text>
         </Pressable>

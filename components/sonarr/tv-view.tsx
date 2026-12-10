@@ -43,11 +43,7 @@ import {
   MONITOR_FILTER_OPTIONS,
   type MonitorFilter,
 } from "@/components/common/monitored-library-grid";
-import {
-  useSortStore,
-  SORT_DEFAULTS,
-  type SeriesSortKey,
-} from "@/store/sort-store";
+import { useSortStore, type SeriesSortKey } from "@/store/sort-store";
 import { SkeletonCardContent } from "@/components/ui/skeleton";
 import {
   useSonarrSeries,
@@ -198,7 +194,8 @@ export const TvView = memo(function TvView({
   // In-library search and list/poster view (the shared library toolbar).
   const search = useLibrarySearch();
   const view = useLibraryView("sonarr", "poster");
-  // Non-default filters and sort as removable tokens under the search field.
+  // Non-default filters as removable tokens under the search field. The sort
+  // has none: it hides nothing, and it is remembered between launches.
   const tokens = filterTokens([
     choiceToken({
       key: "monitor",
@@ -215,14 +212,6 @@ export const TvView = memo(function TvView({
       reset: () => setStatusFilter("all"),
     }),
     tagToken(tagFilter.summary, tagFilter.section?.onClear),
-    choiceToken({
-      key: "sort",
-      value: sort,
-      defaultValue: SORT_DEFAULTS.series,
-      options: SORT_OPTIONS,
-      kind: "sort",
-      reset: () => setSort(SORT_DEFAULTS.series),
-    }),
   ]);
   // "Show all" under a search: widen every filter, keep the sort.
   const showAll = useCallback(() => {

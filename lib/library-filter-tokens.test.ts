@@ -11,9 +11,9 @@ const MONITOR = [
   { value: "missing", label: "Missing" },
   { value: "all", label: "All" },
 ] as const;
-const SORT = [
-  { key: "added-desc", label: "Recently Added" },
-  { key: "title-asc", label: "Title: A → Z" },
+const STATUS = [
+  { key: "all", label: "All" },
+  { key: "ended", label: "Ended" },
 ] as const;
 
 describe("choiceToken", () => {
@@ -47,18 +47,17 @@ describe("choiceToken", () => {
     expect(reset).toHaveBeenCalledTimes(1);
   });
 
-  it("reads a sort as 'Sorted by' and resets it, from key-keyed options", () => {
+  it("names a filter from key-keyed options", () => {
     const t = choiceToken({
       key: "s",
-      value: "title-asc",
-      defaultValue: "added-desc",
-      options: SORT,
-      kind: "sort",
+      value: "ended",
+      defaultValue: "all",
+      options: STATUS,
       reset: jest.fn(),
     });
     expect(t).toMatchObject({
-      label: "Sorted by Title: A → Z",
-      a11yLabel: "Reset sort: Title: A → Z",
+      label: "Ended",
+      a11yLabel: "Remove filter: Ended",
     });
   });
 
@@ -113,7 +112,8 @@ describe("filterTokens", () => {
 describe("filterSortA11yLabel", () => {
   it("says how many choices are set", () => {
     expect(filterSortA11yLabel(0)).toBe("Filter and sort");
-    expect(filterSortA11yLabel(2)).toBe("Filter and sort, 2 active");
+    expect(filterSortA11yLabel(1)).toBe("Filter and sort, 1 filter active");
+    expect(filterSortA11yLabel(2)).toBe("Filter and sort, 2 filters active");
   });
 });
 
