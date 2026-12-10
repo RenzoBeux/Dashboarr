@@ -193,7 +193,9 @@ export function MonitoredLibraryGrid<T extends MonitoredItem, S extends string>(
   const emptyTitle = !data?.length
     ? `No ${nounPlural} in library`
     : noLibraryMatch && search
-      ? `No ${nounPlural} match "${search.query.trim()}"`
+      ? search.addSearch
+        ? `"${search.query.trim()}" isn't in your library`
+        : `No ${nounPlural} match "${search.query.trim()}"`
       : extraFilter || search?.filter
       ? `No ${nounPlural} match filters`
       : monitorFilter === "monitored"
@@ -232,10 +234,18 @@ export function MonitoredLibraryGrid<T extends MonitoredItem, S extends string>(
         <EmptyState
           icon={<Icon icon={placeholderIcon} size={32} color="#71717a" />}
           title={emptyTitle}
+          message={
+            noLibraryMatch && search?.addSearch
+              ? `Add it to ${search.addSearch.service} to start getting it.`
+              : undefined
+          }
           action={
             noLibraryMatch && search?.addSearch ? (
               <Button
-                label={`Search ${search.addSearch.service} for "${search.query.trim()}"`}
+                // "Add", not "Search": it opens the Add screen (the header's
+                // magnifier) with the text filled in, and must not read like
+                // a second "Search library".
+                label={`Add "${search.query.trim()}" to ${search.addSearch.service}`}
                 icon={<Icon icon={Search} size={16} color="#fff" />}
                 onPress={() => search.addSearch?.onPress(search.query.trim())}
               />
