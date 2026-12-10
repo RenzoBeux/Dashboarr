@@ -5,6 +5,7 @@ const STORAGE_KEY = "ui.sortPreferences";
 
 export type MoviesSortKey =
   | "added-desc"
+  | "added-asc"
   | "title-asc"
   | "title-desc"
   | "year-desc"
@@ -12,6 +13,7 @@ export type MoviesSortKey =
   | "release-desc"
   | "release-asc"
   | "size-desc"
+  | "size-asc"
   | "duration-desc"
   | "duration-asc"
   | "next-airing-asc";

@@ -92,7 +92,8 @@ type DeleteIntent = {
 };
 
 const SORT_OPTIONS: { key: MoviesSortKey; label: string }[] = [
-  { key: "added-desc", label: "Recently Added" },
+  { key: "added-desc", label: "Added: Newest First" },
+  { key: "added-asc", label: "Added: Oldest First" },
   { key: "next-airing-asc", label: "Next Airing" },
   { key: "title-asc", label: "Title: A → Z" },
   { key: "title-desc", label: "Title: Z → A" },
@@ -101,6 +102,7 @@ const SORT_OPTIONS: { key: MoviesSortKey; label: string }[] = [
   { key: "release-desc", label: "Release Date: Newest First" },
   { key: "release-asc", label: "Release Date: Oldest First" },
   { key: "size-desc", label: "Size: Largest First" },
+  { key: "size-asc", label: "Size: Smallest First" },
   { key: "duration-desc", label: "Duration: Longest First" },
   { key: "duration-asc", label: "Duration: Shortest First" },
 ];
@@ -126,6 +128,8 @@ function compareMovies(a: RadarrMovie, b: RadarrMovie, sort: MoviesSortKey): num
   switch (sort) {
     case "added-desc":
       return new Date(b.added).getTime() - new Date(a.added).getTime();
+    case "added-asc":
+      return new Date(a.added).getTime() - new Date(b.added).getTime();
     case "title-asc":
       return (a.sortTitle || a.title).localeCompare(b.sortTitle || b.title);
     case "title-desc":
@@ -146,6 +150,8 @@ function compareMovies(a: RadarrMovie, b: RadarrMovie, sort: MoviesSortKey): num
     }
     case "size-desc":
       return (b.sizeOnDisk ?? 0) - (a.sizeOnDisk ?? 0);
+    case "size-asc":
+      return (a.sizeOnDisk ?? 0) - (b.sizeOnDisk ?? 0);
     case "duration-desc":
     case "duration-asc": {
       // Radarr reports 0 for unknown runtime — sort those last either way.

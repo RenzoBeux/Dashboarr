@@ -1,6 +1,7 @@
 import {
   ArrowDown01,
   ArrowDown10,
+  ArrowDownNarrowWide,
   ArrowDownAZ,
   ArrowDownWideNarrow,
   ArrowDownZA,
@@ -9,6 +10,7 @@ import {
   CalendarClock,
   CalendarPlus,
   ClockArrowDown,
+  History,
   ClockArrowUp,
   SlidersHorizontal,
 } from "lucide-react-native";
@@ -22,6 +24,7 @@ import type { MoviesSortKey } from "@/store/sort-store";
  */
 const SORT_ICONS: Record<MoviesSortKey, React.ComponentType<any>> = {
   "added-desc": CalendarPlus,
+  "added-asc": History,
   "next-airing-asc": CalendarClock,
   "title-asc": ArrowDownAZ,
   "title-desc": ArrowDownZA,
@@ -30,6 +33,7 @@ const SORT_ICONS: Record<MoviesSortKey, React.ComponentType<any>> = {
   "release-desc": CalendarArrowDown,
   "release-asc": CalendarArrowUp,
   "size-desc": ArrowDownWideNarrow,
+  "size-asc": ArrowDownNarrowWide,
   "duration-desc": ClockArrowDown,
   "duration-asc": ClockArrowUp,
 };
