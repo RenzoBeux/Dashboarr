@@ -236,7 +236,7 @@ export function MonitoredLibraryGrid<T extends MonitoredItem, S extends string>(
           title={emptyTitle}
           message={
             noLibraryMatch && search?.addSearch
-              ? `Add it to ${search.addSearch.service} to start getting it.`
+              ? `Search for it and add it to ${search.addSearch.service}.`
               : undefined
           }
           action={
