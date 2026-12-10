@@ -617,7 +617,16 @@ function SeriesLibrary({
       error={error}
       monitorFilter={monitorFilter}
       extraFilter={extraFilter}
-      search={{ filter: searchPredicate, query, onShowAll }}
+      search={{
+        filter: searchPredicate,
+        query,
+        onShowAll,
+        addSearch: {
+          service: "Sonarr",
+          onPress: (q) =>
+            router.push({ pathname: "/series/search", params: { q } }),
+        },
+      }}
       isMissing={sonarrIsMissing}
       sort={sort}
       compare={compareSeries}

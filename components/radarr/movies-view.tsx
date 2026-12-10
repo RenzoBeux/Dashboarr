@@ -556,7 +556,16 @@ function MovieLibrary({
       error={error}
       monitorFilter={monitorFilter}
       extraFilter={tagFilter}
-      search={{ filter: searchFilter, query, onShowAll }}
+      search={{
+        filter: searchFilter,
+        query,
+        onShowAll,
+        addSearch: {
+          service: "Radarr",
+          onPress: (q) =>
+            router.push({ pathname: "/movie/search", params: { q } }),
+        },
+      }}
       mode={mode}
       renderRow={(m) => (
         <ArrLibraryListRow

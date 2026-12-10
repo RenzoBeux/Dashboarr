@@ -69,7 +69,7 @@ export function LibrarySearchField({
 }: {
   query: string;
   onQuery: (q: string) => void;
-  /** Says what is searched ("Search your movies"); the visible text is "Search". */
+  /** Says what is searched ("Search your movies"); the visible text is "Search library". */
   accessibilityLabel: string;
   /** Omit on a screen without a filter sheet (Bazarr): no button, no divider. */
   filter?: { onPress: () => void; activeCount: number };
@@ -95,7 +95,7 @@ export function LibrarySearchField({
       <LibrarySearchInput
         query={query}
         onQuery={onQuery}
-        placeholder="Search"
+        placeholder="Search library"
         accessibilityLabel={accessibilityLabel}
         onFocusChange={setFocused}
       />

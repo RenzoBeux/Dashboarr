@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from "react-native";
-import type { LucideIcon } from "lucide-react-native";
+import { Search, type LucideIcon } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Button } from "@/components/ui/button";
 import {
   LibraryCollection,
   LibraryPosterTile,
@@ -70,6 +71,12 @@ interface MonitoredLibraryGridProps<T extends MonitoredItem, S extends string> {
     query: string;
     /** Widen the scope: reset every filter (not the sort). */
     onShowAll: () => void;
+    /**
+     * When the search finds nothing in the library at all, offer to look the
+     * title up to add it: the header's Add magnifier sits right above a field
+     * people may mistake for it (#483 review). `service` names the button.
+     */
+    addSearch?: { service: string; onPress: (query: string) => void };
   };
   sort: S;
   compare: (a: T, b: T, sort: S) => number;
@@ -181,9 +188,11 @@ export function MonitoredLibraryGrid<T extends MonitoredItem, S extends string>(
     [data, search?.filter, inScope],
   );
 
+  // Nothing in the whole library matches, not even behind a filter.
+  const noLibraryMatch = !!data?.length && !!search?.filter && hidden === 0;
   const emptyTitle = !data?.length
     ? `No ${nounPlural} in library`
-    : search?.filter && hidden === 0
+    : noLibraryMatch && search
       ? `No ${nounPlural} match "${search.query.trim()}"`
       : extraFilter || search?.filter
       ? `No ${nounPlural} match filters`
@@ -223,6 +232,15 @@ export function MonitoredLibraryGrid<T extends MonitoredItem, S extends string>(
         <EmptyState
           icon={<Icon icon={placeholderIcon} size={32} color="#71717a" />}
           title={emptyTitle}
+          action={
+            noLibraryMatch && search?.addSearch ? (
+              <Button
+                label={`Search ${search.addSearch.service} for "${search.query.trim()}"`}
+                icon={<Icon icon={Search} size={16} color="#fff" />}
+                onPress={() => search.addSearch?.onPress(search.query.trim())}
+              />
+            ) : undefined
+          }
         />
       }
       ListHeaderComponent={
