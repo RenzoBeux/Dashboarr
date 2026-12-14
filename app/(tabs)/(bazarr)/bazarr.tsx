@@ -91,7 +91,7 @@ function BazarrScreenInner() {
   const { data: healthData } = useServiceHealth();
   const online = healthData?.find((s) => s.id === "bazarr")?.online;
   // Not every Bazarr query: link detection re-reads /system/settings, which
-  // holds every provider secret, and only needs that on "Detect again".
+  // holds every provider secret, and only needs that on "Detect".
   const refreshKeys = useMemo(
     () => [
       ["bazarr", bazarrId, "library"],
