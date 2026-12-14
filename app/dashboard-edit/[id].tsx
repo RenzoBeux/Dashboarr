@@ -1,5 +1,5 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { memo, useCallback, useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { usePreventRemove } from "expo-router/react-navigation";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
@@ -171,42 +171,27 @@ export default function DashboardEditScreen() {
     !recordsEqual(tabIcons, initialTabIcons) ||
     homeNetworksDirty;
 
-  // Intercept back/swipe-dismiss while the draft is dirty so the user gets a
-  // chance to keep editing or explicitly discard. Bypass is held in a ref —
-  // not state — because Save needs to flip it *and* call router.back() in the
-  // same tick; a state flip would re-render after the back call had already
-  // tripped the guard.
-  const navigation = useNavigation();
-  const allowRemoveRef = useRef(false);
-  // The discard confirm and the navigation after it go through the flow — see
-  // hooks/use-modal-flow.ts. Payload: the navigation action intercepted by
-  // usePreventRemove, or null when Cancel was tapped (falls back to
-  // router.back()).
-  const flow = useModalFlow<{
-    discard: Parameters<typeof navigation.dispatch>[0] | null;
-  }>();
+  const [isLeaving, setIsLeaving] = useState(false);
+  const hasUnsavedChanges = dirty && !isLeaving;
+  // Keep the retry for intercepted navigation. The header back button opens
+  // the same confirmation without a pending navigation action.
+  const flow = useModalFlow<{ discard: (() => void) | null }>();
 
-  usePreventRemove(
-    dirty,
-    useCallback(({ data }) => {
-      if (allowRemoveRef.current) {
-        allowRemoveRef.current = false;
-        navigation.dispatch(data.action);
-        return;
-      }
-      Haptics.selectionAsync();
-      flow.open("discard", data.action);
-    }, [navigation, flow]),
-  );
+  const disablePrevention = usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
+    Haptics.selectionAsync();
+    flow.open("discard", repeat);
+  });
 
-  function performDiscard() {
-    const action = flow.payload("discard");
-    allowRemoveRef.current = true;
-    if (action) {
-      navigation.dispatch(action);
-    } else {
-      router.back();
+  function leaveEditor(repeat?: (() => void) | null) {
+    // Keep the guard's rendered state in sync with Expo Router's immediate
+    // removal override, even when the saved draft still compares as dirty.
+    setIsLeaving(true);
+    if (repeat) {
+      repeat();
+      return;
     }
+    disablePrevention();
+    router.back();
   }
 
   // Collapse state for each multi-instance kind card. Default collapsed —
@@ -379,7 +364,7 @@ export default function DashboardEditScreen() {
 
   function handleSave() {
     if (!dashboard) {
-      router.back();
+      flow.back();
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -407,18 +392,17 @@ export default function DashboardEditScreen() {
       setDashboardHomeNetworkIds(dashboard.id, homeNetworkIdsDraft);
     }
     toast("Dashboard updated", "success");
-    allowRemoveRef.current = true;
-    router.back();
+    flow.whenClear(leaveEditor);
   }
 
   function handleCancel() {
-    if (dirty) {
+    if (isLeaving) return;
+    if (hasUnsavedChanges) {
       Haptics.selectionAsync();
       flow.open("discard", null);
       return;
     }
-    allowRemoveRef.current = true;
-    router.back();
+    flow.back();
   }
 
   if (!dashboard) {
@@ -466,10 +450,13 @@ export default function DashboardEditScreen() {
         right={
           <Pressable
             onPress={handleSave}
-            disabled={!dirty}
+            disabled={!hasUnsavedChanges}
             hitSlop={6}
             className="px-4 py-1.5 rounded-xl active:opacity-70"
-            style={{ backgroundColor: color, opacity: dirty ? 1 : 0.4 }}
+            style={{
+              backgroundColor: color,
+              opacity: hasUnsavedChanges ? 1 : 0.4,
+            }}
           >
             <Text
               className="text-sm font-semibold"
@@ -821,8 +808,8 @@ export default function DashboardEditScreen() {
         confirmLabel="Discard"
         cancelLabel="Keep editing"
         onConfirm={() => {
-          flow.close();
-          flow.whenClear(performDiscard);
+          const repeat = flow.payload("discard");
+          flow.whenClear(() => leaveEditor(repeat));
         }}
       />
 
