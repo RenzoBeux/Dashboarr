@@ -10,8 +10,7 @@ import {
   Switch,
 } from "react-native";
 import Animated, { useAnimatedRef } from "react-native-reanimated";
-import { useNavigation, useRouter } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
+import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { lightHaptic, mediumHaptic } from "@/lib/haptics";
 import { Pencil, Trash2, Plus, RotateCcw, GripVertical } from "lucide-react-native";
@@ -39,7 +38,7 @@ import {
   useDeleteDiscoverSlider,
   useResetDiscoverSliders,
 } from "@/hooks/use-overseerr";
-import { useModalFlow } from "@/hooks/use-modal-flow";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useSeerrCapabilities } from "@/hooks/use-seerr-capabilities";
 import { SeerrPermissionNotice } from "@/components/overseerr/seerr-permission-notice";
 import { BUILTIN_SLIDER_LABELS } from "@/lib/overseerr-discover";
@@ -100,7 +99,6 @@ function signature(draft: DraftSlider[]): string {
 export default function CustomizeDiscoverScreen() {
   const tc = useThemeColor();
   const router = useRouter();
-  const navigation = useNavigation();
   const { data: sliders, isLoading, isError, error } = useOverseerrDiscoverSliders();
   const saveSliders = useSaveDiscoverSliders();
   const deleteSlider = useDeleteDiscoverSlider();
@@ -156,51 +154,10 @@ export default function CustomizeDiscoverScreen() {
     [draft],
   );
 
-  // --- Discard / navigation guard (mirrors app/dashboard-edit/[id].tsx) ---
-  const allowRemoveRef = useRef(false);
-  // The prevented navigation action rides as the step payload; null means the
-  // header back (plain router.back()).
-  const flow = useModalFlow<{
-    discard: Parameters<typeof navigation.dispatch>[0] | null;
-  }>();
-
-  usePreventRemove(
-    dirty,
-    useCallback(
-      ({ data }) => {
-        if (allowRemoveRef.current) {
-          allowRemoveRef.current = false;
-          navigation.dispatch(data.action);
-          return;
-        }
-        Haptics.selectionAsync();
-        flow.open("discard", data.action);
-      },
-      [navigation, flow],
-    ),
-  );
-
-  function performDiscard() {
-    const action = flow.payload("discard");
-    allowRemoveRef.current = true;
-    if (action) navigation.dispatch(action);
-    else router.back();
-  }
-
-  function confirmDiscard() {
-    flow.close();
-    flow.whenClear(performDiscard);
-  }
-
-  function handleCancel() {
-    if (dirty) {
-      Haptics.selectionAsync();
-      flow.open("discard", null);
-      return;
-    }
-    allowRemoveRef.current = true;
-    router.back();
-  }
+  // --- Discard / navigation guard ---
+  // Save does not reseed initialSigRef, so the draft still compares as dirty
+  // while the screen pops; the guard's leaveAfterSave covers that.
+  const guard = useUnsavedChangesGuard(dirty, () => router.back());
 
   // --- Row actions (all local until Save) ---
   // react-native-sortables hands back the already-reordered array on drop, so
@@ -316,8 +273,7 @@ export default function CustomizeDiscoverScreen() {
       }));
       await saveSliders.mutateAsync(payload);
       toast("Discover updated", "success");
-      allowRemoveRef.current = true;
-      router.back();
+      guard.leaveAfterSave();
     } catch (e) {
       toastError("Couldn't save Discover sections", e);
     }
@@ -341,11 +297,13 @@ export default function CustomizeDiscoverScreen() {
     <ScreenWrapper scrollable={false}>
       <BackHeader
         title="Customize Discover"
-        onBack={handleCancel}
+        onBack={guard.leave}
         right={
           <Pressable
             onPress={handleSave}
-            disabled={!dirty || isSaving || !caps.canManageDiscover}
+            disabled={
+              !dirty || isSaving || guard.leaving || !caps.canManageDiscover
+            }
             hitSlop={6}
             className="px-4 py-1.5 rounded-xl bg-primary active:opacity-70"
             style={{ opacity: dirty && !isSaving && caps.canManageDiscover ? 1 : 0.4 }}
@@ -496,13 +454,13 @@ export default function CustomizeDiscoverScreen() {
       />
 
       <ConfirmModal
-        {...flow.bind("discard")}
+        {...guard.discardModalProps}
         title="Discard changes?"
         message="Your Discover edits haven't been saved yet."
         tone="danger"
         confirmLabel="Discard"
         cancelLabel="Keep editing"
-        onConfirm={confirmDiscard}
+        onConfirm={guard.confirmDiscard}
       />
     </ScreenWrapper>
   );

@@ -1,6 +1,5 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -24,7 +23,7 @@ import { BackHeader } from "@/components/common/back-header";
 import { ConfirmModal } from "@/components/common/confirm-modal";
 import { TextInput } from "@/components/ui/text-input";
 import { useConfigStore, type ServiceInstance } from "@/store/config-store";
-import { useModalFlow } from "@/hooks/use-modal-flow";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useThemeColor } from "@/hooks/use-theme-color";
 import {
@@ -171,28 +170,16 @@ export default function DashboardEditScreen() {
     !recordsEqual(tabIcons, initialTabIcons) ||
     homeNetworksDirty;
 
-  const [isLeaving, setIsLeaving] = useState(false);
-  const hasUnsavedChanges = dirty && !isLeaving;
-  // Keep the retry for intercepted navigation. The header back button opens
-  // the same confirmation without a pending navigation action.
-  const flow = useModalFlow<{ discard: (() => void) | null }>();
-
-  const disablePrevention = usePreventRemove(hasUnsavedChanges, ({ repeat }) => {
-    Haptics.selectionAsync();
-    flow.open("discard", repeat);
-  });
-
-  function leaveEditor(repeat?: (() => void) | null) {
-    // Keep the guard's rendered state in sync with Expo Router's immediate
-    // removal override, even when the saved draft still compares as dirty.
-    setIsLeaving(true);
-    if (repeat) {
-      repeat();
-      return;
-    }
-    disablePrevention();
-    router.back();
-  }
+  // Intercept back/swipe-dismiss while the draft is dirty so the user gets a
+  // chance to keep editing or explicitly discard. Off once the dashboard is
+  // gone: the draft then compares as dirty against "", and the early return
+  // below renders no discard confirm, so back would be blocked silently.
+  const guard = useUnsavedChangesGuard(!!dashboard && dirty, () =>
+    router.back(),
+  );
+  // Save can be pressed only while there is something to save and no leave is
+  // under way (the saved draft can still compare as dirty during the pop).
+  const canSave = dirty && !guard.leaving;
 
   // Collapse state for each multi-instance kind card. Default collapsed —
   // the summary line ("2 of 3 attached") gives the user enough at-a-glance
@@ -364,9 +351,10 @@ export default function DashboardEditScreen() {
 
   function handleSave() {
     if (!dashboard) {
-      flow.back();
+      router.back();
       return;
     }
+    if (guard.leaving) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (trimmedName.length > 0 && trimmedName !== dashboard.name) {
       renameDashboard(dashboard.id, trimmedName);
@@ -392,17 +380,7 @@ export default function DashboardEditScreen() {
       setDashboardHomeNetworkIds(dashboard.id, homeNetworkIdsDraft);
     }
     toast("Dashboard updated", "success");
-    flow.whenClear(leaveEditor);
-  }
-
-  function handleCancel() {
-    if (isLeaving) return;
-    if (hasUnsavedChanges) {
-      Haptics.selectionAsync();
-      flow.open("discard", null);
-      return;
-    }
-    flow.back();
+    guard.leaveAfterSave();
   }
 
   if (!dashboard) {
@@ -446,16 +424,16 @@ export default function DashboardEditScreen() {
     <ScreenWrapper>
       <BackHeader
         title="Edit dashboard"
-        onBack={handleCancel}
+        onBack={guard.leave}
         right={
           <Pressable
             onPress={handleSave}
-            disabled={!hasUnsavedChanges}
+            disabled={!canSave}
             hitSlop={6}
             className="px-4 py-1.5 rounded-xl active:opacity-70"
             style={{
               backgroundColor: color,
-              opacity: hasUnsavedChanges ? 1 : 0.4,
+              opacity: canSave ? 1 : 0.4,
             }}
           >
             <Text
@@ -801,16 +779,13 @@ export default function DashboardEditScreen() {
       </Section>
 
       <ConfirmModal
-        {...flow.bind("discard")}
+        {...guard.discardModalProps}
         title="Discard changes?"
         message="Your edits to this dashboard haven't been saved yet."
         tone="danger"
         confirmLabel="Discard"
         cancelLabel="Keep editing"
-        onConfirm={() => {
-          const repeat = flow.payload("discard");
-          flow.whenClear(() => leaveEditor(repeat));
-        }}
+        onConfirm={guard.confirmDiscard}
       />
 
       <DashboardIconPickerSheet

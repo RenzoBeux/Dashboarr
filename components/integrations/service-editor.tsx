@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Linking, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
-import { useNavigation, usePreventRemove } from "expo-router/react-navigation";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { toast, toastError } from "@/components/ui/toast";
 import { Trash2, Copy, Layers } from "lucide-react-native";
@@ -171,16 +171,13 @@ export function ServiceEditor({
   // hooks/use-modal-flow.ts. The HTTP-warning promise resolves only once the
   // confirm is fully dismissed, so handleSave's continuation (AddToDashboards
   // sheet or onBack's unmount) never runs mid-dismiss.
-  const navigation = useNavigation();
-  const allowRemoveRef = useRef(false);
-  // The navigation action usePreventRemove intercepted, replayed verbatim once
+  // `repeat` for the navigation usePreventRemove intercepted, replayed once
   // the user resolves the unsaved sheet. Consumed once by leave(), so a sheet
   // the user cancelled can never replay its action on a later, unrelated save.
-  // A ref, not state: Save flips the bypass and navigates in the same tick, and
-  // a state flip would land after the navigation had already tripped the guard.
-  const leaveActionRef = useRef<Parameters<
-    typeof navigation.dispatch
-  >[0] | null>(null);
+  const leaveRepeatRef = useRef<(() => void) | null>(null);
+  // Set once the editor starts leaving: drops the guard on the next render,
+  // so a form that still compares as dirty cannot re-arm it during the pop.
+  const [leaving, setLeaving] = useState(false);
 
   const flow = useModalFlow<{
     unsaved: void;
@@ -310,44 +307,42 @@ export function ServiceEditor({
 
   // Unsaved-changes guard. usePreventRemove intercepts the Android hardware
   // back, the iOS edge swipe and our own header arrow through ONE code path,
-  // and hands us the navigation action the user actually asked for so we can
-  // replay it verbatim after they choose. This is the pattern already used by
-  // app/dashboard-edit/[id].tsx and app/overseerr/customize-discover.tsx;
-  // `beforeRemove` is not fully supported on native-stack.
-  usePreventRemove(
-    isDirty || isBlankNewInstance,
-    useCallback(
-      ({ data }) => {
-        if (allowRemoveRef.current) {
-          allowRemoveRef.current = false;
-          navigation.dispatch(data.action);
-          return;
-        }
-        // Abandoning an instance you just added and never filled in. Nothing
-        // to save, so do not ask: drop the empty row and leave.
-        if (!isDirty && isBlankNewInstance) {
-          allowRemoveRef.current = true;
-          navigation.dispatch(data.action);
-          dropBlankNewInstance();
-          return;
-        }
-        leaveActionRef.current = data.action;
-        flow.open("unsaved");
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [navigation, flow, isDirty, isBlankNewInstance],
-    ),
+  // and hands us a `repeat` that replays the navigation the user actually asked
+  // for after they choose; `beforeRemove` is not fully supported on
+  // native-stack. Every leave turns the prevention off first (`repeat()`, or
+  // `disablePrevention()` before onBack): Expo Router blocks any removal of a
+  // route still marked as prevented, so a replay with the guard on is
+  // intercepted again (#578). Screens with a plain discard confirm use
+  // hooks/use-unsaved-changes-guard.ts instead.
+  const disablePrevention = usePreventRemove(
+    (isDirty || isBlankNewInstance) && !leaving,
+    ({ repeat }) => {
+      // Abandoning an instance you just added and never filled in. Nothing
+      // to save, so do not ask: drop the empty row and leave.
+      if (!isDirty && isBlankNewInstance) {
+        setLeaving(true);
+        repeat();
+        dropBlankNewInstance();
+        return;
+      }
+      leaveRepeatRef.current = repeat;
+      flow.open("unsaved");
+    },
   );
 
   // Leave the editor, replaying the gesture the user actually made when there
   // was one. Callers that did not come from the guard (the Save button) null
   // the ref first, so they get a plain back instead of a stale action.
   const leave = () => {
-    const action = leaveActionRef.current;
-    leaveActionRef.current = null;
-    allowRemoveRef.current = true;
-    if (action) navigation.dispatch(action);
-    else onBack();
+    const repeat = leaveRepeatRef.current;
+    leaveRepeatRef.current = null;
+    setLeaving(true);
+    if (repeat) {
+      repeat();
+      return;
+    }
+    disablePrevention();
+    onBack();
   };
 
   const confirmHttpWarning = (message: string) =>
@@ -874,8 +869,9 @@ export function ServiceEditor({
     flow.whenClear(() => {
       // The guard must not challenge a deletion — the instance is going away,
       // so there is nothing left to save.
-      leaveActionRef.current = null;
-      allowRemoveRef.current = true;
+      leaveRepeatRef.current = null;
+      setLeaving(true);
+      disablePrevention();
       onDeleted();
       void withConfigWrite(async () => {
         if (serviceId === "qbittorrent") {
@@ -1052,7 +1048,7 @@ export function ServiceEditor({
           onPress={() => {
             // Not a guard-intercepted gesture, so drop any action a cancelled
             // unsaved sheet left behind and just go back.
-            leaveActionRef.current = null;
+            leaveRepeatRef.current = null;
             void handleSave().then((outcome) => {
               // "prompted" leaves via the AddToDashboards sheet's onClose.
               if (outcome === "saved") leave();
