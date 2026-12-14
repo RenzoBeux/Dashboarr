@@ -175,9 +175,18 @@ export function ServiceEditor({
   // the user resolves the unsaved sheet. Consumed once by leave(), so a sheet
   // the user cancelled can never replay its action on a later, unrelated save.
   const leaveRepeatRef = useRef<(() => void) | null>(null);
-  // Set once the editor starts leaving: drops the guard on the next render,
-  // so a form that still compares as dirty cannot re-arm it during the pop.
+  // Leaving is one-time. The ref makes a second leave a no-op: a save that
+  // finishes after the user already discarded would otherwise pop the screen
+  // under the editor. The state drops the guard on the next render, so a form
+  // that still compares as dirty cannot re-arm it during the pop.
+  const leavingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  const beginLeaving = () => {
+    if (leavingRef.current) return false;
+    leavingRef.current = true;
+    setLeaving(true);
+    return true;
+  };
 
   const flow = useModalFlow<{
     unsaved: void;
@@ -320,7 +329,7 @@ export function ServiceEditor({
       // Abandoning an instance you just added and never filled in. Nothing
       // to save, so do not ask: drop the empty row and leave.
       if (!isDirty && isBlankNewInstance) {
-        setLeaving(true);
+        beginLeaving();
         repeat();
         dropBlankNewInstance();
         return;
@@ -332,11 +341,13 @@ export function ServiceEditor({
 
   // Leave the editor, replaying the gesture the user actually made when there
   // was one. Callers that did not come from the guard (the Save button) null
-  // the ref first, so they get a plain back instead of a stale action.
+  // the ref first, so they get a plain back instead of a stale action. Always
+  // called through flow.whenClear: a Back pressed during a slow save opens the
+  // unsaved sheet, and the save's leave must wait for it to close (#83).
   const leave = () => {
+    if (!beginLeaving()) return;
     const repeat = leaveRepeatRef.current;
     leaveRepeatRef.current = null;
-    setLeaving(true);
     if (repeat) {
       repeat();
       return;
@@ -870,9 +881,10 @@ export function ServiceEditor({
       // The guard must not challenge a deletion — the instance is going away,
       // so there is nothing left to save.
       leaveRepeatRef.current = null;
-      setLeaving(true);
-      disablePrevention();
-      onDeleted();
+      if (beginLeaving()) {
+        disablePrevention();
+        onDeleted();
+      }
       void withConfigWrite(async () => {
         if (serviceId === "qbittorrent") {
           await qbClearSession(instanceId);
@@ -1051,7 +1063,7 @@ export function ServiceEditor({
             leaveRepeatRef.current = null;
             void handleSave().then((outcome) => {
               // "prompted" leaves via the AddToDashboards sheet's onClose.
-              if (outcome === "saved") leave();
+              if (outcome === "saved") flow.whenClear(leave);
             });
           }}
           className="flex-1"
@@ -1213,6 +1225,7 @@ export function ServiceEditor({
             variant: "danger",
             onPress: () =>
               flow.whenClear(() => {
+                if (leavingRef.current) return;
                 leave();
                 dropBlankNewInstance();
               }),

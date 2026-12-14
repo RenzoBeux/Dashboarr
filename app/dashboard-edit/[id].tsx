@@ -174,9 +174,14 @@ export default function DashboardEditScreen() {
   // chance to keep editing or explicitly discard. Off once the dashboard is
   // gone: the draft then compares as dirty against "", and the early return
   // below renders no discard confirm, so back would be blocked silently.
-  const guard = useUnsavedChangesGuard(!!dashboard && dirty, () =>
-    router.back(),
-  );
+  // A cold-start deep link opens the editor with nothing under it in the root
+  // stack. router.back() is then a no-op, and the guard would stay in its
+  // leaving state with Save and Back both dead, so land on the dashboard.
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/dashboard");
+  }, [router]);
+  const guard = useUnsavedChangesGuard(!!dashboard && dirty, goBack);
   // Save can be pressed only while there is something to save and no leave is
   // under way (the saved draft can still compare as dirty during the pop).
   const canSave = dirty && !guard.leaving;
@@ -351,7 +356,7 @@ export default function DashboardEditScreen() {
 
   function handleSave() {
     if (!dashboard) {
-      router.back();
+      goBack();
       return;
     }
     if (guard.leaving) return;
@@ -386,7 +391,7 @@ export default function DashboardEditScreen() {
   if (!dashboard) {
     return (
       <ScreenWrapper>
-        <BackHeader title="Edit dashboard" />
+        <BackHeader title="Edit dashboard" onBack={goBack} />
         <View className="flex-1 items-center justify-center">
           <Text className="text-zinc-400 text-sm">
             This dashboard no longer exists.
