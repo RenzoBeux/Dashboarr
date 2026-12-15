@@ -18,7 +18,7 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(async () => {}),
 }));
 
-import { hiddenChecks, useIssueHideStore } from "./issue-hide-store";
+import { describeHideRule, hiddenChecks, useIssueHideStore } from "./issue-hide-store";
 import { getJSON, setJSON } from "./storage";
 
 const STORAGE_KEY = "ui.issueHide";
@@ -76,5 +76,17 @@ describe("hiddenChecks", () => {
     expect(hiddenChecks(rules, "r2")).toEqual([
       { id: "r2:health:UpdateCheck", instanceId: "r2", source: "UpdateCheck", rule: { until: 5 } },
     ]);
+  });
+});
+
+describe("describeHideRule", () => {
+  const now = new Date(2026, 11, 15, 21, 0);
+  it("names each kind of rule", () => {
+    expect(describeHideRule({ until: "always" }, now)).toBe("Always");
+    expect(describeHideRule({ until: "change", keys: [] }, now)).toBe("Until it changes");
+    expect(describeHideRule({ until: new Date(2026, 11, 15, 22, 30).getTime() }, now)).toMatch(/^Until \d/);
+    expect(describeHideRule({ until: new Date(2026, 11, 16, 21, 0).getTime() }, now)).toMatch(
+      /^Until tomorrow, /,
+    );
   });
 });

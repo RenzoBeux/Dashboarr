@@ -98,3 +98,14 @@ export function hiddenChecks(
   }
   return out;
 }
+
+/** "Always", "Until it changes", "Until 21:44" or "Until tomorrow, 21:44". */
+export function describeHideRule(rule: HideRule, now: Date = new Date()): string {
+  if (rule.until === "always") return "Always";
+  if (rule.until === "change") return "Until it changes";
+  const until = new Date(rule.until);
+  const time = until.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return until.getDate() === now.getDate() && until.getMonth() === now.getMonth()
+    ? `Until ${time}`
+    : `Until tomorrow, ${time}`;
+}
