@@ -6,6 +6,13 @@ import { getDemoResponse } from "@/lib/demo-data";
 import { QB_ADD_REFUSED_MESSAGE } from "@/lib/download-client-error";
 import { registerSessionReset } from "@/lib/session-registry";
 import { createCookieSessionCache, NATIVE_JAR_SENTINEL } from "@/lib/cookie-session-cache";
+import {
+  advanceLifetimeBase,
+  makeLifetimeBase,
+  needsFullAnswer,
+  type LifetimeBase,
+} from "@/lib/qbit-lifetime-totals";
+import { deleteKey, getJSON, setJSON } from "@/store/storage";
 import type {
   QBTransferInfo,
   QBServerState,
@@ -242,6 +249,7 @@ async function qbRequest<T>(
  */
 export async function qbClearSession(instanceId?: string): Promise<void> {
   if (instanceId) {
+    forgetLifetime(instanceId);
     await cookies.clear(instanceId);
     return;
   }
@@ -252,6 +260,7 @@ export async function qbClearSession(instanceId?: string): Promise<void> {
   // store (e.g. after a deletion that didn't clean up).
   ids.push(...cookies.ids());
   for (const id of new Set(ids)) {
+    forgetLifetime(id);
     await cookies.clear(id);
   }
 }
@@ -292,21 +301,85 @@ export function getTransferInfo(instanceId?: string): Promise<QBTransferInfo> {
   return qbRequest<QBTransferInfo>("/transfer/info", undefined, instanceId);
 }
 
-// Fetches qBittorrent's server-wide state via /sync/maindata. Unlike
-// /transfer/info this exposes lifetime totals (alltime_dl, alltime_ul), used
-// by the Speed Stats widget so totals survive a qBit restart (#104). The
-// /sync/maindata response also carries torrents/categories — we discard them
-// here. `rid=0` always asks for a full snapshot; we don't track rid because
-// every call is independent.
+// --- Lifetime totals (see lib/qbit-lifetime-totals.ts) ---
+
+const FULL_ANSWER_TIMEOUT_MS = 60_000;
+// After a failed attempt: the request is heavy, and a qBittorrent that just
+// failed it is likely struggling.
+const FULL_ANSWER_RETRY_MS = 10 * 60 * 1000;
+
+const lifetimeKey = (id: string) => `qbittorrent.lifetime.${id}`;
+const lifetimeBases = new Map<string, LifetimeBase | null>();
+// When the last full answer was asked for. One at a time per instance.
+const fullAnswerAt = new Map<string, number>();
+
+function forgetLifetime(id: string): void {
+  lifetimeBases.delete(id);
+  fullAnswerAt.delete(id);
+  deleteKey(lifetimeKey(id));
+}
+// The id may now stand for another server.
+registerSessionReset(forgetLifetime);
+
+async function fetchLifetimeBase(id: string): Promise<void> {
+  const startedAt = Date.now();
+  fullAnswerAt.set(id, startedAt);
+  try {
+    const { server_state: state } = await qbRequest<{
+      server_state: { [K in keyof QBServerState]: NonNullable<QBServerState[K]> };
+    }>("/sync/maindata?rid=0", undefined, id, FULL_ANSWER_TIMEOUT_MS);
+    // Forgotten meanwhile: the answer may be from the previous server.
+    if (fullAnswerAt.get(id) !== startedAt) return;
+    const base = makeLifetimeBase(state, Date.now());
+    lifetimeBases.set(id, base);
+    setJSON(lifetimeKey(id), base);
+  } catch {
+    // Speeds keep working without it; tried again after FULL_ANSWER_RETRY_MS.
+  }
+}
+
+/**
+ * Speeds and session counters, plus the lifetime totals when `withLifetime`.
+ * Those are null until the first full answer is in, which is fetched in the
+ * background so the speeds never wait for it.
+ */
 export async function getServerState(
   instanceId?: string,
+  withLifetime = true,
 ): Promise<QBServerState> {
-  const data = await qbRequest<{ server_state: QBServerState }>(
-    "/sync/maindata?rid=0",
-    undefined,
-    instanceId,
-  );
-  return data.server_state;
+  const id = resolveQbInstanceId(instanceId);
+  // Demo data is instant, and must not leave a stored base behind.
+  if (useConfigStore.getState().demoMode) {
+    return (await qbRequest<{ server_state: QBServerState }>("/sync/maindata", undefined, id))
+      .server_state;
+  }
+  const info = await getTransferInfo(id);
+  const state: QBServerState = {
+    alltime_dl: null,
+    alltime_ul: null,
+    dl_info_speed: info.dl_info_speed,
+    dl_info_data: info.dl_info_data,
+    up_info_speed: info.up_info_speed,
+    up_info_data: info.up_info_data,
+    connection_status: info.connection_status,
+  };
+  if (!withLifetime) return state;
+
+  let base = lifetimeBases.get(id) ?? getJSON<LifetimeBase>(lifetimeKey(id)) ?? null;
+  if (base) {
+    base = advanceLifetimeBase(base, info);
+    lifetimeBases.set(id, base);
+    state.alltime_dl = base.dl + info.dl_info_data;
+    state.alltime_ul = base.ul + info.up_info_data;
+  }
+  const now = Date.now();
+  if (
+    needsFullAnswer(base, now) &&
+    now - (fullAnswerAt.get(id) ?? 0) > FULL_ANSWER_RETRY_MS
+  ) {
+    void fetchLifetimeBase(id);
+  }
+  return state;
 }
 
 // --- Torrents ---
