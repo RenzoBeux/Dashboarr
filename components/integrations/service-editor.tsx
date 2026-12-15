@@ -89,6 +89,7 @@ import {
 } from "@/components/settings/service-kind-shared";
 import { AddToDashboardsSheet } from "@/components/dashboard/add-to-dashboards-sheet";
 import { BazarrLinksCard } from "@/components/settings/bazarr-links-card";
+import { InstanceIssueBannersCard } from "@/components/settings/instance-issue-banners-card";
 
 const RPC_PATH_INVALID_MESSAGE =
   "XML-RPC path must be a path like /xmlrpc, not a full URL, with no spaces or query string.";
@@ -1156,6 +1157,7 @@ export function ServiceEditor({
       <BazarrLinksCard serviceId={serviceId} instanceId={instanceId} />
 
       <InstanceNotificationsCard serviceId={serviceId} instanceId={instanceId} />
+      <InstanceIssueBannersCard serviceId={serviceId} instanceId={instanceId} />
 
       <WebhookInstanceIdCard serviceId={serviceId} instanceId={instanceId} />
 
