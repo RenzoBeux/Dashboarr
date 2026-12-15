@@ -269,8 +269,10 @@ export async function testAllForHealthSource(
 // A CheckHealth command sent through the API counts as a manual trigger and
 // re-runs every check (Servarr's HealthCheckService), as the Status page's
 // button does. It runs asynchronously: wait for it so the refetch that follows
-// sees the new result. Gives up quietly after RECHECK_TIMEOUT_MS.
-const RECHECK_TIMEOUT_MS = 15_000;
+// sees the new result. A slow download client stretches it: a qBittorrent
+// whose torrent list is slow to load kept one run going for over a minute.
+// Gives up quietly after the same 2 minutes as Test all.
+const RECHECK_TIMEOUT_MS = TEST_ALL_TIMEOUT_MS;
 const RECHECK_POLL_MS = 1_000;
 
 export async function recheckArrHealth(

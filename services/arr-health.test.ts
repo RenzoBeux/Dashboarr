@@ -212,12 +212,12 @@ describe("recheckArrHealth", () => {
     expect(mockRequest).toHaveBeenCalledTimes(3);
   });
 
-  it("stops waiting after 15 seconds", async () => {
+  it("stops waiting after 2 minutes", async () => {
     mockRequest.mockResolvedValue({ id: 7, status: "started" });
     const done = recheckArrHealth("sonarr");
-    await jest.advanceTimersByTimeAsync(16_000);
+    await jest.advanceTimersByTimeAsync(121_000);
     await expect(done).resolves.toBeUndefined();
-    expect(mockRequest.mock.calls.length).toBeLessThanOrEqual(17);
+    expect(mockRequest.mock.calls.length).toBeLessThanOrEqual(122);
   });
 });
 
