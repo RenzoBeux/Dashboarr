@@ -219,7 +219,7 @@ export default function MaintainerrCollectionScreen() {
         tone={
           collection && maintainerrActionVerb(collection.arrAction).destructive ? "danger" : "default"
         }
-        confirmLabel={collection ? maintainerrActionVerb(collection.arrAction).verb : "Run"}
+        confirmLabel="Run Now"
         onConfirm={confirmRun}
         onCancel={() => setRunVisible(false)}
       />
