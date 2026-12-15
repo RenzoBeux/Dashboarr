@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from "react-native";
-import { AlertTriangle, EyeOff, Eye, ExternalLink, Info, TestTube } from "lucide-react-native";
+import {
+  AlertTriangle,
+  EyeOff,
+  Eye,
+  ExternalLink,
+  Info,
+  TestTube,
+} from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { TestAllResultsPanel } from "@/components/services/test-all-results-panel";
 import { useUiScale } from "@/hooks/use-ui-scale";
@@ -88,6 +95,7 @@ export function HealthIssueRow({
   onTestAll?: () => void;
   // Hidden from the banner on this phone; listed last with "Show again".
   hidden?: boolean;
+  // Opens the hide menu.
   onHide?: () => void;
   onShow?: () => void;
 }) {

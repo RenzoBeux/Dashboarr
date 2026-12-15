@@ -29,7 +29,7 @@ import {
   type ArrQueueRemoveMode,
 } from "@/hooks/use-arr-queue-issues";
 import { healthCheckName } from "@/lib/arr-health-names";
-import { mediumHaptic } from "@/lib/haptics";
+import { lightHaptic, mediumHaptic } from "@/lib/haptics";
 import {
   bannerRuleId,
   buildIssueView,
@@ -57,10 +57,10 @@ interface PendingAction {
 }
 
 // What the hide menu acts on: a whole banner (held on the screen) or one health
-// check ("Hide…" in the sheet, which the menu returns to afterwards).
-type HideTarget =
-  | { type: "banner"; kind: IssueBannerKind; label: string }
-  | { type: "check"; issue: ArrHealthIssue };
+// check ("Hide…" in the issues sheet). Same menu for both.
+type BannerTarget = { type: "banner"; kind: IssueBannerKind };
+type CheckTarget = { type: "check"; issue: ArrHealthIssue };
+type HideTarget = BannerTarget | CheckTarget;
 
 // Confirm-dialog copy per action. "Blocklist" here means *arr marks the grab as
 // failed so the release is never picked up again; the search variant
@@ -201,11 +201,22 @@ export function useArrIssues({
 
   const flow = useModalFlow<{
     issues: void;
-    hideMenu: HideTarget;
+    // Only banners: a health check's menu opens inside the issues sheet.
+    hideMenu: BannerTarget;
     itemActions: ArrQueueItem;
     confirmAction: PendingAction;
   }>();
   const [tab, setTab] = useState<IssuesTab>("all");
+  // The menu inside the issues sheet. Kept while it closes, so its text doesn't
+  // change during the animation.
+  const [rowMenu, setRowMenu] = useState<{ open: boolean; target: CheckTarget | null }>({
+    open: false,
+    target: null,
+  });
+  const openRowMenu = (target: CheckTarget) => {
+    lightHaptic();
+    setRowMenu({ open: true, target });
+  };
   const openIssues = (next: IssuesTab) => {
     setTab(next);
     flow.open("issues");
@@ -253,43 +264,37 @@ export function useArrIssues({
     );
   };
 
+  const hideMenu = (
+    target: HideTarget,
+  ): { title: string; subtitle: string; actions: ActionSheetAction[] } => ({
+    title:
+      target.type === "banner"
+        ? `Hide the ${KIND_WORDS[target.kind][1]} banner`
+        : `Hide “${healthCheckName(target.issue.source)}”`,
+    subtitle: "Still listed under the issues icon.",
+    actions: [
+      {
+        label: "Hide until something changes",
+        icon: <Icon icon={EyeOff} size={18} color="#a1a1aa" />,
+        onPress: () => hide(target, "change"),
+      },
+      {
+        label: "Hide for 24 hours",
+        icon: <Icon icon={Clock} size={18} color="#a1a1aa" />,
+        onPress: () => hide(target, "day"),
+      },
+      {
+        label: "Always hide",
+        subtitle:
+          target.type === "banner"
+            ? `Shows ${target.kind} issues on ${instanceName} as an icon`
+            : "Until you show it again",
+        icon: <Icon icon={BellOff} size={18} color="#a1a1aa" />,
+        onPress: () => hide(target, "always"),
+      },
+    ],
+  });
   const hideTarget = flow.payload("hideMenu");
-  const afterHide = () => {
-    // A check hidden from the sheet goes back to the sheet.
-    if (hideTarget?.type === "check") flow.open("issues");
-  };
-  const hideActions: ActionSheetAction[] = hideTarget
-    ? [
-        {
-          label: "Hide until something changes",
-          icon: <Icon icon={EyeOff} size={18} color="#a1a1aa" />,
-          onPress: () => {
-            hide(hideTarget, "change");
-            afterHide();
-          },
-        },
-        {
-          label: "Hide for 24 hours",
-          icon: <Icon icon={Clock} size={18} color="#a1a1aa" />,
-          onPress: () => {
-            hide(hideTarget, "day");
-            afterHide();
-          },
-        },
-        {
-          label: "Always hide",
-          subtitle:
-            hideTarget.type === "banner"
-              ? `Shows ${hideTarget.kind} issues on ${instanceName} as an icon`
-              : "Until you show it again in Settings › Notifications",
-          icon: <Icon icon={BellOff} size={18} color="#a1a1aa" />,
-          onPress: () => {
-            hide(hideTarget, "always");
-            afterHide();
-          },
-        },
-      ]
-    : [];
 
   // --- Queue actions -----------------------------------------------------------
 
@@ -427,15 +432,14 @@ export function useArrIssues({
       }}
     >
       {view.banners.map((b) => {
-        const label = countLabel(b.kind, b.count);
         return (
           <IssueBanner
             key={b.kind}
-            label={label}
+            label={countLabel(b.kind, b.count)}
             severity={b.severity}
             onPress={() => openIssues(b.kind)}
-            onHide={() => hide({ type: "banner", kind: b.kind, label }, "change")}
-            onHideMenu={() => flow.open("hideMenu", { type: "banner", kind: b.kind, label })}
+            onHide={() => hide({ type: "banner", kind: b.kind }, "change")}
+            onHideMenu={() => flow.open("hideMenu", { type: "banner", kind: b.kind })}
           />
         );
       })}
@@ -467,7 +471,12 @@ export function useArrIssues({
             : null
         }
         queue={queueAdapter ? queueIssues : null}
-        onHideCheck={(issue) => flow.open("hideMenu", { type: "check", issue })}
+        menu={{
+          visible: rowMenu.open,
+          onClose: () => setRowMenu((m) => ({ ...m, open: false })),
+          ...(rowMenu.target ? hideMenu(rowMenu.target) : { actions: [] }),
+        }}
+        onHideCheck={(issue) => openRowMenu({ type: "check", issue })}
         onShowCheck={(issue) => {
           if (!instanceId) return;
           showRule(checkRuleId(instanceId, issue.source));
@@ -481,19 +490,7 @@ export function useArrIssues({
 
       <ActionSheet
         {...flow.bind("hideMenu")}
-        title={
-          hideTarget?.type === "banner"
-            ? `Hide the ${hideTarget.label} banner`
-            : hideTarget
-              ? `Hide ${healthCheckName(hideTarget.issue.source)}`
-              : undefined
-        }
-        subtitle={
-          hideTarget?.type === "check"
-            ? "Still listed under the issues icon. Only on this phone."
-            : "Still listed under the issues icon."
-        }
-        actions={hideActions}
+        {...(hideTarget ? hideMenu(hideTarget) : { actions: [] })}
       />
 
       <ActionSheet

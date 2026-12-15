@@ -1,5 +1,6 @@
 import { Modal, ScrollView, View } from "react-native";
 import { CheckCircle2 } from "lucide-react-native";
+import { ActionSheet, type ActionSheetAction } from "@/components/ui/action-sheet";
 import { Icon } from "@/components/ui/icon";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterChip } from "@/components/ui/filter-chip";
@@ -25,8 +26,9 @@ type Row =
  * own tab, the header's issues icon opens All. All lists errors first, and
  * health checks hidden on this phone last.
  *
- * A modal-flow step: a queue row opens its actions and "Hide…" opens the hide
- * choices, so it wires `onClosed` and is only ever opened through the flow.
+ * A modal-flow step: a queue row opens its actions, so it wires `onClosed` and
+ * is only ever opened through the flow. The menu of a row ("Hide…") opens
+ * inside this modal, so the list stays open behind it.
  */
 export function IssuesSheet({
   visible,
@@ -37,6 +39,7 @@ export function IssuesSheet({
   onTab,
   health,
   queue,
+  menu,
   onHideCheck,
   onShowCheck,
   onSelectQueueItem,
@@ -56,6 +59,13 @@ export function IssuesSheet({
   } | null;
   // null where the screen has no queue (Prowlarr).
   queue: ArrQueueItem[] | null;
+  menu: {
+    visible: boolean;
+    onClose: () => void;
+    title?: string;
+    subtitle?: string;
+    actions: ActionSheetAction[];
+  };
   onHideCheck: (issue: ArrHealthIssue) => void;
   onShowCheck: (issue: ArrHealthIssue) => void;
   onSelectQueueItem: (item: ArrQueueItem) => void;
@@ -110,7 +120,8 @@ export function IssuesSheet({
       visible={visible}
       animationType="slide"
       presentationStyle="pageSheet"
-      onRequestClose={onClose}
+      // Android back closes the menu first.
+      onRequestClose={menu.visible ? menu.onClose : onClose}
       onDismiss={handleDismiss}
     >
       <View className="flex-1 bg-background">
@@ -189,6 +200,7 @@ export function IssuesSheet({
         </View>
 
         {panel}
+        <ActionSheet inline {...menu} />
       </View>
     </Modal>
   );
