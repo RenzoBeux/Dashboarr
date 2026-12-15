@@ -7,6 +7,7 @@ import { cssInterop } from "nativewind";
 import { LinearGradient } from "expo-linear-gradient";
 import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 import { DemoBanner } from "@/components/common/demo-banner";
+import type { ScrollHandler } from "@/components/common/screen-scroll";
 import { HAS_GLASS_TAB_BAR } from "@/lib/glass";
 import { useAppTheme } from "@/hooks/use-app-theme";
 
@@ -57,6 +58,10 @@ interface ScreenWrapperProps extends ViewProps {
   // drops its default `px-4 pt-2`. Callers handle their own padding.
   // Used for media detail screens that render a full-bleed hero.
   edgeToEdge?: boolean;
+  // Scrollable only: a listener for the scroll view, and something drawn over
+  // its top edge (the title bar that comes back on scroll up).
+  onScroll?: ScrollHandler;
+  overlay?: React.ReactNode;
 }
 
 export function ScreenWrapper({
@@ -64,6 +69,8 @@ export function ScreenWrapper({
   refreshing = false,
   onRefresh,
   edgeToEdge = false,
+  onScroll,
+  overlay,
   children,
   className = "",
   ...props
@@ -113,28 +120,33 @@ export function ScreenWrapper({
       >
         {backdrop}
         <DemoBanner />
-        <KeyboardAwareScrollView
-          className="flex-1"
-          contentContainerClassName={edgeToEdge ? "" : "px-4 pt-2"}
-          contentContainerStyle={{ paddingBottom: scrollPaddingBottom }}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-          bottomOffset={20}
-          refreshControl={
-            onRefresh ? (
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={onRefresh}
-                tintColor="#3b82f6"
-                colors={["#3b82f6"]}
-                progressBackgroundColor={theme.surface}
-              />
-            ) : undefined
-          }
-        >
-          {children}
-        </KeyboardAwareScrollView>
+        <View className="flex-1">
+          <KeyboardAwareScrollView
+            onScroll={onScroll}
+            scrollEventThrottle={onScroll ? 16 : undefined}
+            className="flex-1"
+            contentContainerClassName={edgeToEdge ? "" : "px-4 pt-2"}
+            contentContainerStyle={{ paddingBottom: scrollPaddingBottom }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
+            bottomOffset={20}
+            refreshControl={
+              onRefresh ? (
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={onRefresh}
+                  tintColor="#3b82f6"
+                  colors={["#3b82f6"]}
+                  progressBackgroundColor={theme.surface}
+                />
+              ) : undefined
+            }
+          >
+            {children}
+          </KeyboardAwareScrollView>
+          {overlay}
+        </View>
       </SafeAreaView>
     );
   }
