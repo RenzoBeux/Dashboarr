@@ -12,7 +12,6 @@ import { Card } from "@/components/ui/card";
 import { TextInput } from "@/components/ui/text-input";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { Select } from "@/components/ui/select";
 import { HeaderListEditor } from "@/components/ui/header-list-editor";
 import { useConfigStore, withConfigWrite, type ServiceConfig } from "@/store/config-store";
 import { useBackendStore } from "@/store/backend-store";
@@ -90,6 +89,7 @@ import {
 import { AddToDashboardsSheet } from "@/components/dashboard/add-to-dashboards-sheet";
 import { BazarrLinksCard } from "@/components/settings/bazarr-links-card";
 import { InstanceIssueBannersCard } from "@/components/settings/instance-issue-banners-card";
+import { DefaultSegments } from "@/components/settings/default-segments";
 
 const RPC_PATH_INVALID_MESSAGE =
   "XML-RPC path must be a path like /xmlrpc, not a full URL, with no spaces or query string.";
@@ -1284,8 +1284,14 @@ export function ServiceEditor({
   );
 }
 
+const NOTIFY_OPTIONS: readonly { value: "inherit" | "on" | "off"; label: string }[] = [
+  { value: "inherit", label: "Default" },
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
+];
+
 // Per-instance notification overrides. For each notification category that
-// applies to this kind (see CATEGORIES_FOR_KIND), a 3-option Select decides
+// applies to this kind (see CATEGORIES_FOR_KIND), Default | On | Off decides
 // whether to defer to the global toggle or force on/off for this specific
 // instance. Stored under notificationSettings.perInstance[instanceId].
 function InstanceNotificationsCard({
@@ -1320,19 +1326,13 @@ function InstanceNotificationsCard({
           override === undefined ? "inherit" : override ? "on" : "off";
         const globalOn = notif[cat];
         return (
-          <Select
+          <DefaultSegments
             key={cat}
             label={CATEGORY_LABELS[cat]}
+            defaultLabel={globalOn ? "On" : "Off"}
             value={value}
             disabled={masterOff}
-            options={[
-              {
-                value: "inherit",
-                label: `Use default (${globalOn ? "On" : "Off"})`,
-              },
-              { value: "on", label: "Always notify" },
-              { value: "off", label: "Never notify" },
-            ]}
+            options={NOTIFY_OPTIONS}
             onChange={(next) =>
               setOverride(
                 instanceId,
