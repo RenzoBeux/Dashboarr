@@ -129,6 +129,7 @@ import {
 import { prepareBackendRestore, useBackendStore } from "@/store/backend-store";
 import { requireDeviceAuth } from "@/lib/device-auth";
 import { useAddDefaultsStore, addDefaultsKey } from "@/store/add-defaults-store";
+import { useIssueHideStore } from "@/store/issue-hide-store";
 import { queryClient } from "@/lib/query-client";
 import { ARR_LINK_DETECTION } from "@/lib/bazarr-link";
 import type { ServiceId, WidgetId } from "@/lib/constants";
@@ -1669,6 +1670,8 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     // Drop this instance's remembered add-sheet defaults. They are stored apart
     // from the config, so a demo instance's would otherwise outlive it.
     useAddDefaultsStore.getState().prune(addDefaultsKey(id, instanceId));
+    // And the banners and health checks hidden on it (this phone only).
+    useIssueHideStore.getState().forgetInstance(instanceId);
     if (!demoMode) {
       // Same for Seerr's in-memory session entries and the persisted stale-host
       // list (#332). The server-side logout is the caller's job (seerrClearSession
