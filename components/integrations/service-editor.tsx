@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, Text, Pressable, Linking, Platform } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
-import { useNavigation, usePreventRemove } from "expo-router/react-navigation";
+import { usePreventRemove } from "expo-router/react-navigation";
 import { useRouter } from "expo-router";
 import { toast, toastError } from "@/components/ui/toast";
 import { Trash2, Copy, Layers } from "lucide-react-native";
@@ -171,16 +171,26 @@ export function ServiceEditor({
   // hooks/use-modal-flow.ts. The HTTP-warning promise resolves only once the
   // confirm is fully dismissed, so handleSave's continuation (AddToDashboards
   // sheet or onBack's unmount) never runs mid-dismiss.
-  const navigation = useNavigation();
-  const allowRemoveRef = useRef(false);
-  // The navigation action usePreventRemove intercepted, replayed verbatim once
+  // `repeat` for the navigation usePreventRemove intercepted, replayed once
   // the user resolves the unsaved sheet. Consumed once by leave(), so a sheet
   // the user cancelled can never replay its action on a later, unrelated save.
-  // A ref, not state: Save flips the bypass and navigates in the same tick, and
-  // a state flip would land after the navigation had already tripped the guard.
-  const leaveActionRef = useRef<Parameters<
-    typeof navigation.dispatch
-  >[0] | null>(null);
+  const leaveRepeatRef = useRef<(() => void) | null>(null);
+  // Leaving is one-time. The ref makes a second leave a no-op: a save that
+  // finishes after the user already discarded would otherwise pop the screen
+  // under the editor. The state drops the guard on the next render, so a form
+  // that still compares as dirty cannot re-arm it during the pop.
+  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  // Set once Delete is confirmed. leave() reads it, so the deletion survives
+  // a save that finishes during the confirm's dismissal and queues its own
+  // leave, which replaces the one performDelete queued.
+  const deleteConfirmedRef = useRef(false);
+  const beginLeaving = () => {
+    if (leavingRef.current) return false;
+    leavingRef.current = true;
+    setLeaving(true);
+    return true;
+  };
 
   const flow = useModalFlow<{
     unsaved: void;
@@ -310,44 +320,57 @@ export function ServiceEditor({
 
   // Unsaved-changes guard. usePreventRemove intercepts the Android hardware
   // back, the iOS edge swipe and our own header arrow through ONE code path,
-  // and hands us the navigation action the user actually asked for so we can
-  // replay it verbatim after they choose. This is the pattern already used by
-  // app/dashboard-edit/[id].tsx and app/overseerr/customize-discover.tsx;
-  // `beforeRemove` is not fully supported on native-stack.
-  usePreventRemove(
-    isDirty || isBlankNewInstance,
-    useCallback(
-      ({ data }) => {
-        if (allowRemoveRef.current) {
-          allowRemoveRef.current = false;
-          navigation.dispatch(data.action);
-          return;
-        }
-        // Abandoning an instance you just added and never filled in. Nothing
-        // to save, so do not ask: drop the empty row and leave.
-        if (!isDirty && isBlankNewInstance) {
-          allowRemoveRef.current = true;
-          navigation.dispatch(data.action);
-          dropBlankNewInstance();
-          return;
-        }
-        leaveActionRef.current = data.action;
-        flow.open("unsaved");
-      },
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      [navigation, flow, isDirty, isBlankNewInstance],
-    ),
+  // and hands us a `repeat` that replays the navigation the user actually asked
+  // for after they choose; `beforeRemove` is not fully supported on
+  // native-stack. Every leave turns the prevention off first (`repeat()`, or
+  // `disablePrevention()` before onBack): Expo Router blocks any removal of a
+  // route still marked as prevented, so a replay with the guard on is
+  // intercepted again (#578). Screens with a plain discard confirm use
+  // hooks/use-unsaved-changes-guard.ts instead.
+  const disablePrevention = usePreventRemove(
+    (isDirty || isBlankNewInstance) && !leaving,
+    ({ repeat }) => {
+      // A second Back that reached the guard before the render that drops
+      // it. The editor is already leaving, and replaying this one would pop
+      // the screen under it too.
+      if (leavingRef.current) return;
+      // Abandoning an instance you just added and never filled in. Nothing
+      // to save, so do not ask: drop the empty row and leave.
+      if (!isDirty && isBlankNewInstance) {
+        beginLeaving();
+        repeat();
+        dropBlankNewInstance();
+        return;
+      }
+      leaveRepeatRef.current = repeat;
+      flow.open("unsaved");
+    },
   );
 
   // Leave the editor, replaying the gesture the user actually made when there
   // was one. Callers that did not come from the guard (the Save button) null
-  // the ref first, so they get a plain back instead of a stale action.
+  // the ref first, so they get a plain back instead of a stale action. Always
+  // called through flow.whenClear: a Back pressed during a slow save opens the
+  // unsaved sheet, and the save's leave must wait for it to close (#83).
   const leave = () => {
-    const action = leaveActionRef.current;
-    leaveActionRef.current = null;
-    allowRemoveRef.current = true;
-    if (action) navigation.dispatch(action);
-    else onBack();
+    if (!beginLeaving()) return;
+    if (deleteConfirmedRef.current) {
+      // The guard must not challenge a deletion: the instance is going away,
+      // so there is nothing left to save.
+      leaveRepeatRef.current = null;
+      disablePrevention();
+      onDeleted();
+      removeConfirmedInstance();
+      return;
+    }
+    const repeat = leaveRepeatRef.current;
+    leaveRepeatRef.current = null;
+    if (repeat) {
+      repeat();
+      return;
+    }
+    disablePrevention();
+    onBack();
   };
 
   const confirmHttpWarning = (message: string) =>
@@ -866,47 +889,46 @@ export function ServiceEditor({
 
   const performDelete = () => {
     flow.close();
-    // Only after the confirm is fully gone (issue #83). Pop FIRST, then tear
-    // down: removeInstance flips `inst` to undefined, so awaiting it before
-    // leaving would flash the "Not found" branch under the pop animation.
-    // The store action is not tied to this component and completes fine after
-    // the unmount.
-    flow.whenClear(() => {
-      // The guard must not challenge a deletion — the instance is going away,
-      // so there is nothing left to save.
-      leaveActionRef.current = null;
-      allowRemoveRef.current = true;
-      onDeleted();
-      void withConfigWrite(async () => {
-        if (serviceId === "qbittorrent") {
-          await qbClearSession(instanceId);
-        }
-        if (serviceId === "navidrome") {
-          navidromeClearSession(instanceId);
-        }
-        if (serviceId === "pihole") {
-          await piholeClearSession(instanceId);
-        }
-        if (serviceId === "adguard") {
-          await adguardClearSession(instanceId);
-        }
-        if (serviceId === "beszel") {
-          beszelClearSession(instanceId);
-        }
-        if (serviceId === "overseerr") {
-          await seerrClearSession(instanceId);
-        }
-        await removeInstance(serviceId, instanceId);
-        // Every kind must keep at least one slot. Leaving the array empty
-        // crashes the workspace editor, which reads list[0].id unguarded for
-        // any kind it considers single-instance (app/dashboard-edit/[id].tsx).
-        // A fresh blank placeholder also restores the kind to "not set up", so
-        // it leaves Your services and reappears under Add a service.
-        if (isLastInstance) {
-          addInstance(serviceId, { name: kindLabel });
-        }
-      }).catch((err) => toastError("Could not remove the service", err));
-    });
+    // Only after the confirm is fully gone (issue #83). leave() sees the
+    // flag, pops, and then calls removeConfirmedInstance.
+    deleteConfirmedRef.current = true;
+    flow.whenClear(leave);
+  };
+
+  // Pop FIRST, then tear down: removeInstance flips `inst` to undefined, so
+  // awaiting it before leaving would flash the "Not found" branch under the
+  // pop animation. The store action is not tied to this component and
+  // completes fine after the unmount.
+  const removeConfirmedInstance = () => {
+    void withConfigWrite(async () => {
+      if (serviceId === "qbittorrent") {
+        await qbClearSession(instanceId);
+      }
+      if (serviceId === "navidrome") {
+        navidromeClearSession(instanceId);
+      }
+      if (serviceId === "pihole") {
+        await piholeClearSession(instanceId);
+      }
+      if (serviceId === "adguard") {
+        await adguardClearSession(instanceId);
+      }
+      if (serviceId === "beszel") {
+        beszelClearSession(instanceId);
+      }
+      if (serviceId === "overseerr") {
+        await seerrClearSession(instanceId);
+      }
+      await removeInstance(serviceId, instanceId);
+      // Every kind must keep at least one slot. Leaving the array empty
+      // crashes the workspace editor, which reads list[0].id unguarded for
+      // any kind it considers single-instance (app/dashboard-edit/[id].tsx).
+      // A fresh blank placeholder also restores the kind to "not set up", so
+      // it leaves Your services and reappears under Add a service.
+      if (isLastInstance) {
+        addInstance(serviceId, { name: kindLabel });
+      }
+    }).catch((err) => toastError("Could not remove the service", err));
   };
 
   if (!inst) {
@@ -1052,10 +1074,10 @@ export function ServiceEditor({
           onPress={() => {
             // Not a guard-intercepted gesture, so drop any action a cancelled
             // unsaved sheet left behind and just go back.
-            leaveActionRef.current = null;
+            leaveRepeatRef.current = null;
             void handleSave().then((outcome) => {
               // "prompted" leaves via the AddToDashboards sheet's onClose.
-              if (outcome === "saved") leave();
+              if (outcome === "saved") flow.whenClear(leave);
             });
           }}
           className="flex-1"
@@ -1217,6 +1239,7 @@ export function ServiceEditor({
             variant: "danger",
             onPress: () =>
               flow.whenClear(() => {
+                if (leavingRef.current) return;
                 leave();
                 dropBlankNewInstance();
               }),

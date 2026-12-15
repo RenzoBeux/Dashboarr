@@ -1,6 +1,5 @@
-import { memo, useCallback, useMemo, useRef, useState } from "react";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
-import { usePreventRemove } from "expo-router/react-navigation";
+import { memo, useCallback, useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -24,7 +23,7 @@ import { BackHeader } from "@/components/common/back-header";
 import { ConfirmModal } from "@/components/common/confirm-modal";
 import { TextInput } from "@/components/ui/text-input";
 import { useConfigStore, type ServiceInstance } from "@/store/config-store";
-import { useModalFlow } from "@/hooks/use-modal-flow";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useThemeColor } from "@/hooks/use-theme-color";
 import {
@@ -172,42 +171,20 @@ export default function DashboardEditScreen() {
     homeNetworksDirty;
 
   // Intercept back/swipe-dismiss while the draft is dirty so the user gets a
-  // chance to keep editing or explicitly discard. Bypass is held in a ref —
-  // not state — because Save needs to flip it *and* call router.back() in the
-  // same tick; a state flip would re-render after the back call had already
-  // tripped the guard.
-  const navigation = useNavigation();
-  const allowRemoveRef = useRef(false);
-  // The discard confirm and the navigation after it go through the flow — see
-  // hooks/use-modal-flow.ts. Payload: the navigation action intercepted by
-  // usePreventRemove, or null when Cancel was tapped (falls back to
-  // router.back()).
-  const flow = useModalFlow<{
-    discard: Parameters<typeof navigation.dispatch>[0] | null;
-  }>();
-
-  usePreventRemove(
-    dirty,
-    useCallback(({ data }) => {
-      if (allowRemoveRef.current) {
-        allowRemoveRef.current = false;
-        navigation.dispatch(data.action);
-        return;
-      }
-      Haptics.selectionAsync();
-      flow.open("discard", data.action);
-    }, [navigation, flow]),
-  );
-
-  function performDiscard() {
-    const action = flow.payload("discard");
-    allowRemoveRef.current = true;
-    if (action) {
-      navigation.dispatch(action);
-    } else {
-      router.back();
-    }
-  }
+  // chance to keep editing or explicitly discard. Off once the dashboard is
+  // gone: the draft then compares as dirty against "", and the early return
+  // below renders no discard confirm, so back would be blocked silently.
+  // A cold-start deep link opens the editor with nothing under it in the root
+  // stack. router.back() is then a no-op, and the guard would stay in its
+  // leaving state with Save and Back both dead, so land on the dashboard.
+  const goBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(tabs)/dashboard");
+  }, [router]);
+  const guard = useUnsavedChangesGuard(!!dashboard && dirty, goBack);
+  // Save can be pressed only while there is something to save and no leave is
+  // under way (the saved draft can still compare as dirty during the pop).
+  const canSave = dirty && !guard.leaving;
 
   // Collapse state for each multi-instance kind card. Default collapsed —
   // the summary line ("2 of 3 attached") gives the user enough at-a-glance
@@ -379,9 +356,10 @@ export default function DashboardEditScreen() {
 
   function handleSave() {
     if (!dashboard) {
-      router.back();
+      goBack();
       return;
     }
+    if (guard.leaving) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (trimmedName.length > 0 && trimmedName !== dashboard.name) {
       renameDashboard(dashboard.id, trimmedName);
@@ -407,24 +385,13 @@ export default function DashboardEditScreen() {
       setDashboardHomeNetworkIds(dashboard.id, homeNetworkIdsDraft);
     }
     toast("Dashboard updated", "success");
-    allowRemoveRef.current = true;
-    router.back();
-  }
-
-  function handleCancel() {
-    if (dirty) {
-      Haptics.selectionAsync();
-      flow.open("discard", null);
-      return;
-    }
-    allowRemoveRef.current = true;
-    router.back();
+    guard.leaveAfterSave();
   }
 
   if (!dashboard) {
     return (
       <ScreenWrapper>
-        <BackHeader title="Edit dashboard" />
+        <BackHeader title="Edit dashboard" onBack={goBack} />
         <View className="flex-1 items-center justify-center">
           <Text className="text-zinc-400 text-sm">
             This dashboard no longer exists.
@@ -462,14 +429,17 @@ export default function DashboardEditScreen() {
     <ScreenWrapper>
       <BackHeader
         title="Edit dashboard"
-        onBack={handleCancel}
+        onBack={guard.leave}
         right={
           <Pressable
             onPress={handleSave}
-            disabled={!dirty}
+            disabled={!canSave}
             hitSlop={6}
             className="px-4 py-1.5 rounded-xl active:opacity-70"
-            style={{ backgroundColor: color, opacity: dirty ? 1 : 0.4 }}
+            style={{
+              backgroundColor: color,
+              opacity: canSave ? 1 : 0.4,
+            }}
           >
             <Text
               className="text-sm font-semibold"
@@ -814,16 +784,13 @@ export default function DashboardEditScreen() {
       </Section>
 
       <ConfirmModal
-        {...flow.bind("discard")}
+        {...guard.discardModalProps}
         title="Discard changes?"
         message="Your edits to this dashboard haven't been saved yet."
         tone="danger"
         confirmLabel="Discard"
         cancelLabel="Keep editing"
-        onConfirm={() => {
-          flow.close();
-          flow.whenClear(performDiscard);
-        }}
+        onConfirm={guard.confirmDiscard}
       />
 
       <DashboardIconPickerSheet
