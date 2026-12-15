@@ -120,6 +120,33 @@ export async function excludeFromCollection(
   if (failure) throw new Error(failure);
 }
 
+// An *arr delete plus a media-server rescan can run long, so the default 15s
+// serviceRequest timeout is too short.
+const HANDLE_TIMEOUT = 120_000;
+
+/**
+ * Runs the collection's configured action on a single item immediately,
+ * ignoring the retention window. POST /api/collections/media/handle answers
+ * 201 with an empty body, so the response (and the countdown) are discarded.
+ * `collectionId` must stay a JSON number — upstream's z.number().int() rejects
+ * a converted string; `mediaId` is the row's mediaServerId string.
+ * Errors: 409 (rule or collection run holds the lock, the action failed, or the
+ * action is "do nothing") and 404 (collection or item not found), both with a
+ * message body that toastError shows.
+ */
+export async function runCollectionAction(
+  collectionId: number,
+  mediaServerId: string,
+  instanceId?: string,
+): Promise<void> {
+  await serviceRequest("maintainerr", "/api/collections/media/handle", {
+    method: "POST",
+    body: JSON.stringify({ collectionId, mediaId: mediaServerId }),
+    instanceId,
+    timeout: HANDLE_TIMEOUT,
+  });
+}
+
 // --- Pure helpers (unit-tested) ---
 
 /**
@@ -281,6 +308,46 @@ export function maintainerrActionLabel(
       return { label: `Unmonitors after ${days}`, icon: "unmonitor" };
     default:
       return { label: `Handled after ${days}`, icon: "unmonitor" };
+  }
+}
+
+/**
+ * Whether a collection's configured action can be run by hand. DO_NOTHING
+ * (4) never acts, so it has no hand-run verb — the per-item button hides.
+ */
+export function maintainerrCanRunAction(arrAction: number): boolean {
+  return arrAction !== MAINTAINERR_DO_NOTHING;
+}
+
+export interface MaintainerrActionVerb {
+  /** Verb used in the confirm dialog and the toast ("Delete", "Unmonitor", ...). */
+  verb: string;
+  /** True when the action removes or unmonitors media (danger tone). */
+  destructive: boolean;
+  /** Icon id matching MaintainerrActionIcon ("delete" | "unmonitor" | "quality"). */
+  icon: "delete" | "unmonitor" | "quality";
+}
+
+/**
+ * Wording, danger flag and icon for the per-item "run action now" button.
+ * Delete and unmonitor-and-delete are destructive (danger confirm); unmonitor
+ * and the immediate quality-profile change are not.
+ */
+export function maintainerrActionVerb(arrAction: number): MaintainerrActionVerb {
+  switch (arrAction) {
+    case 0: // DELETE
+    case 5: // DELETE_SHOW_IF_EMPTY
+      return { verb: "Delete", destructive: true, icon: "delete" };
+    case 1: // UNMONITOR_DELETE_ALL
+    case 2: // UNMONITOR_DELETE_EXISTING
+      return { verb: "Unmonitor and delete", destructive: true, icon: "delete" };
+    case 3: // UNMONITOR
+    case 6: // UNMONITOR_SHOW_IF_EMPTY
+      return { verb: "Unmonitor", destructive: false, icon: "unmonitor" };
+    case 7: // CHANGE_QUALITY_PROFILE
+      return { verb: "Change quality profile", destructive: false, icon: "quality" };
+    default:
+      return { verb: "Handle", destructive: false, icon: "unmonitor" };
   }
 }
 
