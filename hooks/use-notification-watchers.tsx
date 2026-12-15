@@ -640,10 +640,12 @@ function ServiceHealthWatcher({
         // that dies while the VPN is off never alerts once the VPN is back,
         // because the recorded "offline" hides the online→offline transition.
         // Every block counts, not only the VPN one: a private tunnel address
-        // trips the LAN guard right after a reconnect too.
+        // trips the LAN guard right after a reconnect too. A failure not yet
+        // confirmed (lib/health-confirm.ts) waits the same way.
         const suppressed =
           !inst.online &&
-          (!url ||
+          (inst.unconfirmed ||
+            !url ||
             urlBlock(url, store.getInstance(kindId, inst.instanceId)) !== null);
         if (suppressed) {
           const last = prev?.get(key);

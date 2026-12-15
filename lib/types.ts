@@ -3832,6 +3832,10 @@ export interface ServiceInstanceHealthStatus {
   // Surfaced verbatim in places like the instance row subtitle so the user
   // can tell whether it's a wrong API key vs. a TLS handshake failure.
   message?: string;
+  // The latest check failed, but not often enough in a row to call the server
+  // offline (lib/health-confirm.ts). `status` is the last good verdict, or
+  // "offline" when there is none. Never alert on it.
+  unconfirmed?: boolean;
 }
 
 // Aggregated health for a service kind. The top-level `online`/`status`/
