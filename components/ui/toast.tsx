@@ -18,6 +18,14 @@ interface Toast {
   // visible `message` is copied. Errors set this to the full HTTP body / stack
   // so users can share the real failure, not the friendly summary.
   copyText?: string;
+  // A text button beside the message, e.g. Undo after hiding a banner. Tapping
+  // it runs `onPress` and closes the toast.
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onPress: () => void;
 }
 
 interface ToastStore {
@@ -30,7 +38,12 @@ interface ToastStore {
   // never seen. Toasts therefore render in the topmost host, falling back to
   // the root when none is mounted.
   hosts: number[];
-  addToast: (message: string, type?: ToastType, copyText?: string) => void;
+  addToast: (
+    message: string,
+    type?: ToastType,
+    copyText?: string,
+    action?: ToastAction,
+  ) => void;
   removeToast: (id: number) => void;
   pushHost: (id: number) => void;
   popHost: (id: number) => void;
@@ -40,9 +53,9 @@ export const useToastStore = create<ToastStore>((set) => ({
   toasts: [],
   nextId: 1,
   hosts: [],
-  addToast: (message, type = "success", copyText) =>
+  addToast: (message, type = "success", copyText, action) =>
     set((state) => ({
-      toasts: [...state.toasts, { id: state.nextId, message, type, copyText }],
+      toasts: [...state.toasts, { id: state.nextId, message, type, copyText, action }],
       nextId: state.nextId + 1,
     })),
   removeToast: (id) =>
@@ -65,6 +78,12 @@ export function toast(
   useToastStore.getState().addToast(message, type, copyText);
   if (type === "success") successHaptic();
   else if (type === "error") errorHaptic();
+}
+
+// A toast with one action button (Undo, …). Stays up a little longer than a
+// plain success toast so there is time to reach the button.
+export function toastWithAction(message: string, action: ToastAction) {
+  useToastStore.getState().addToast(message, "info", undefined, action);
 }
 
 // Display an error toast with the best-available message AND wire the Copy
@@ -116,6 +135,8 @@ const DISMISS_MS: Record<ToastType, number> = {
   error: 6000,
 };
 
+const ACTION_DISMISS_MS = 5000;
+
 const LINE_CLAMP: Record<ToastType, number> = {
   success: 2,
   info: 2,
@@ -161,7 +182,7 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: () => voi
 
     dismissTimerRef.current = setTimeout(() => {
       dismiss();
-    }, DISMISS_MS[t.type]);
+    }, t.action ? ACTION_DISMISS_MS : DISMISS_MS[t.type]);
 
     return () => {
       if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
@@ -195,6 +216,19 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: () => voi
       <Text className="text-zinc-200 text-sm flex-1" numberOfLines={LINE_CLAMP[t.type]}>
         {t.message}
       </Text>
+      {t.action ? (
+        <Pressable
+          onPress={() => {
+            t.action?.onPress();
+            dismiss();
+          }}
+          hitSlop={8}
+          accessibilityRole="button"
+          className="active:opacity-60"
+        >
+          <Text className="text-primary text-sm font-semibold">{t.action.label}</Text>
+        </Pressable>
+      ) : null}
       {canCopy ? (
         <Pressable
           onPress={handleCopy}
