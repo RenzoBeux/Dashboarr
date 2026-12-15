@@ -12,8 +12,8 @@ jest.mock("@/store/config-store", () => ({
   useConfigStore: { getState: () => mockStateRef.current },
 }));
 
-import { getHealth, getMediaCount, getVersion } from "@/services/maintainerr-api";
-import { AuthProxyResponseError } from "@/lib/http-client";
+import { getHealth, getMediaCount, getVersion, runCollectionAction } from "@/services/maintainerr-api";
+import { AuthProxyResponseError, HttpError, getHttpErrorMessage } from "@/lib/http-client";
 import type { MaintainerrVersion } from "@/lib/types";
 
 const INSTANCE_ID = "maintainerr-uuid";
@@ -113,6 +113,37 @@ describe("getMediaCount over the real transport", () => {
       }),
     );
     await expect(getMediaCount()).resolves.toBe(42);
+  });
+});
+
+describe("runCollectionAction over the real transport", () => {
+  it("resolves on an empty 201 (the handle route's success body)", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      respond({
+        ok: true,
+        status: 201,
+        statusText: "Created",
+        headers: new Headers({ "content-type": "text/plain" }),
+        text: async () => "",
+      }),
+    );
+    await expect(runCollectionAction(1, "22793")).resolves.toBeUndefined();
+  });
+
+  it("throws an HttpError carrying the 409's message", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      respond({
+        ok: false,
+        status: 409,
+        statusText: "Conflict",
+        headers: new Headers({ "content-type": "application/json" }),
+        json: async () => ({ message: "A rule run is already in progress" }),
+      }),
+    );
+    const err = await runCollectionAction(1, "22793").catch((e) => e);
+    expect(err).toBeInstanceOf(HttpError);
+    expect(err.status).toBe(409);
+    expect(getHttpErrorMessage(err)).toBe("A rule run is already in progress");
   });
 });
 
