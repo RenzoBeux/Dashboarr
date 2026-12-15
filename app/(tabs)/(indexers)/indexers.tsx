@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import type { ComponentType } from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useShallow } from "zustand/react/shallow";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { ServiceHeader } from "@/components/common/service-header";
 import { WorkspaceServiceGuard } from "@/components/common/workspace-service-guard";
 import { FilterChip } from "@/components/ui/filter-chip";
-import { HealthIssuesBanner } from "@/components/services/health-issues-banner";
+import { useArrIssues } from "@/components/services/arr-issues";
+import { QuickReturnBar } from "@/components/common/quick-return-bar";
+import { useScreenScroll } from "@/components/common/screen-scroll";
 import { ProwlarrIndexerList } from "@/components/indexers/prowlarr-indexer-list";
 import { ProwlarrStats } from "@/components/indexers/prowlarr-stats";
 import { JackettIndexerList } from "@/components/indexers/jackett-indexer-list";
@@ -147,17 +149,43 @@ function IndexersScreenInner() {
 
   const health = healthData?.find((s) => s.id === activeSource);
 
+  const scroll = useScreenScroll();
+  const issues = useArrIssues({
+    // Only Prowlarr has health checks; Jackett and NZBHydra2 have none.
+    healthServiceId: config.healthBanner ?? null,
+    serviceName: SERVICE_DEFAULTS[activeSource].name,
+    scroll,
+    headerVariant: "plain",
+  });
+  // Another source or sub-tab is another page, starting at the top.
+  const resetScroll = scroll.reset;
+  useEffect(() => resetScroll(), [activeSource, activeTab, resetScroll]);
+
   const IndexerList = config.IndexerList;
   const StatsBody = config.Stats;
   const HistoryBody = config.History;
 
+  // The title row: at the top of the page, and again in the bar that comes
+  // back when scrolling up.
+  const titleRow = (
+    <View className="flex-row items-center justify-between">
+      <ServiceHeader name="Indexers" online={health?.online} serviceId={activeSource} />
+      {issues.headerButton}
+    </View>
+  );
+
   return (
-    <ScreenWrapper refreshing={refreshing} onRefresh={onRefresh}>
-      <ServiceHeader
-        name="Indexers"
-        online={health?.online}
-        serviceId={activeSource}
-      />
+    <ScreenWrapper
+      refreshing={refreshing}
+      onRefresh={onRefresh}
+      onScroll={scroll.onScroll}
+      overlay={
+        <QuickReturnBar visible={scroll.titleVisible} inGutter={false}>
+          {titleRow}
+        </QuickReturnBar>
+      }
+    >
+      <View onLayout={scroll.onTitleLayout}>{titleRow}</View>
 
       {/* Both chip rows stay horizontally scrollable. This is exactly the case
           the rule exists for: at UI scale 1.3 a three-chip source row and a
@@ -183,9 +211,7 @@ function IndexersScreenInner() {
         </ScrollView>
       )}
 
-      {config.healthBanner && (
-        <HealthIssuesBanner serviceId={config.healthBanner} className="mb-4" />
-      )}
+      {issues.banners}
 
       <ScrollView
         horizontal
@@ -221,6 +247,8 @@ function IndexersScreenInner() {
       )}
       {activeTab === "stats" && StatsBody ? <StatsBody /> : null}
       {activeTab === "history" && HistoryBody ? <HistoryBody /> : null}
+
+      {issues.modals}
     </ScreenWrapper>
   );
 }

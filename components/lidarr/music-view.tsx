@@ -1,4 +1,4 @@
-import { memo, useState, useMemo } from "react";
+import { memo, useState, useMemo, useEffect } from "react";
 import {
   View,
   Text,
@@ -12,8 +12,9 @@ import { Search, Disc3, Mic2, Eye, EyeOff, Trash2, Info, ScanSearch } from "luci
 import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper, useScreenBottomPadding } from "@/components/common/screen-wrapper";
 import { ServiceHeader } from "@/components/common/service-header";
-import { HealthIssuesBanner } from "@/components/services/health-issues-banner";
-import { QueueIssuesBanner } from "@/components/services/queue-issues-banner";
+import { useArrIssues } from "@/components/services/arr-issues";
+import { QuickReturnBar } from "@/components/common/quick-return-bar";
+import { ScreenScrollProvider, useScreenScroll } from "@/components/common/screen-scroll";
 import { lidarrArrQueueAdapter } from "@/lib/arr-queue-adapters/lidarr";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -135,6 +136,17 @@ export const MusicView = memo(function MusicView({
   const { refreshing, onRefresh } = usePullToRefresh([["lidarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
+  const scroll = useScreenScroll();
+  const issues = useArrIssues({
+    healthServiceId: "lidarr",
+    queueAdapter: lidarrArrQueueAdapter,
+    serviceName: "Lidarr",
+    scroll,
+    headerVariant: "plain",
+  });
+  // Each tab is its own list, starting at the top.
+  const resetScroll = scroll.reset;
+  useEffect(() => resetScroll(), [tab, resetScroll]);
 
   const searchArtistMutation = useSearchArtist();
   const searchAlbumsMutation = useSearchAlbums();
@@ -261,34 +273,40 @@ export const MusicView = memo(function MusicView({
     />
   );
 
+  // The title row: in the list header, and again in the bar that comes back
+  // when scrolling up.
+  const toolbar = (
+    <View className="flex-row items-center justify-between">
+      <ServiceHeader name="Music" online={lidarrHealth?.online} serviceId="lidarr" />
+      <View className="flex-row items-center">
+        {issues.headerButton}
+        {tab === "wanted" && (
+          <Pressable
+            onPress={handleSearchMissing}
+            disabled={searchMissing.isPending}
+            className="p-2 active:opacity-70"
+            accessibilityLabel="Search all missing albums"
+          >
+            <Icon icon={ScanSearch} size={ICON.LG} color="#a1a1aa" />
+          </Pressable>
+        )}
+        <Pressable
+          onPress={() => router.push("/artist/search")}
+          className="p-2 active:opacity-70"
+          accessibilityLabel="Add artist"
+        >
+          <Icon icon={Search} size={ICON.LG} color="#a1a1aa" />
+        </Pressable>
+      </View>
+    </View>
+  );
+
   const header = (
     <>
       {topSlot}
-      <View className="flex-row items-center justify-between">
-        <ServiceHeader name="Music" online={lidarrHealth?.online} serviceId="lidarr" />
-        <View className="flex-row items-center">
-          {tab === "wanted" && (
-            <Pressable
-              onPress={handleSearchMissing}
-              disabled={searchMissing.isPending}
-              className="p-2 active:opacity-70"
-              accessibilityLabel="Search all missing albums"
-            >
-              <Icon icon={ScanSearch} size={ICON.LG} color="#a1a1aa" />
-            </Pressable>
-          )}
-          <Pressable
-            onPress={() => router.push("/artist/search")}
-            className="p-2 active:opacity-70"
-            accessibilityLabel="Add artist"
-          >
-            <Icon icon={Search} size={ICON.LG} color="#a1a1aa" />
-          </Pressable>
-        </View>
-      </View>
+      <View onLayout={scroll.onTitleLayout}>{toolbar}</View>
 
-      <HealthIssuesBanner serviceId="lidarr" className="mb-4" />
-      <QueueIssuesBanner adapter={lidarrArrQueueAdapter} className="mb-4" />
+      {issues.banners}
 
       <ScrollView
         horizontal
@@ -331,36 +349,45 @@ export const MusicView = memo(function MusicView({
 
   const body = (
     <>
-      {tab === "library" && (
-        <ArtistLibrary
-          monitorFilter={monitorFilter}
-          sort={sort}
-          tagFilter={tagFilter.predicate}
-          onLongPress={openArtistSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "wanted" && (
-        <AlbumWanted
-          onLongPress={openAlbumSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "queue" && (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={contentContainerStyle}
-          refreshControl={refreshCtl}
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          <AlbumQueue />
-        </ScrollView>
-      )}
+      <ScreenScrollProvider value={scroll.onScroll}>
+        <View className="flex-1">
+          {tab === "library" && (
+            <ArtistLibrary
+              monitorFilter={monitorFilter}
+              sort={sort}
+              tagFilter={tagFilter.predicate}
+              onLongPress={openArtistSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "wanted" && (
+            <AlbumWanted
+              onLongPress={openAlbumSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "queue" && (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={contentContainerStyle}
+              refreshControl={refreshCtl}
+              showsVerticalScrollIndicator={false}
+              onScroll={scroll.onScroll}
+              scrollEventThrottle={16}
+            >
+              {header}
+              <AlbumQueue />
+            </ScrollView>
+          )}
+          <QuickReturnBar visible={scroll.titleVisible}>{toolbar}</QuickReturnBar>
+        </View>
+      </ScreenScrollProvider>
+
+      {issues.modals}
 
       <ActionSheet
         {...flow.bind("artistActions")}

@@ -1,4 +1,4 @@
-import { memo, useState, useMemo, useCallback } from "react";
+import { memo, useState, useMemo, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -10,8 +10,9 @@ import { useRouter } from "expo-router";
 import { Search, Film, Eye, EyeOff, Trash2, Info, ScanSearch } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper, useScreenBottomPadding } from "@/components/common/screen-wrapper";
-import { HealthIssuesBanner } from "@/components/services/health-issues-banner";
-import { QueueIssuesBanner } from "@/components/services/queue-issues-banner";
+import { useArrIssues } from "@/components/services/arr-issues";
+import { QuickReturnBar } from "@/components/common/quick-return-bar";
+import { ScreenScrollProvider, useScreenScroll } from "@/components/common/screen-scroll";
 import { FolderImportButton } from "@/components/services/folder-import-button";
 import { radarrArrQueueAdapter } from "@/lib/arr-queue-adapters/radarr";
 import { Card } from "@/components/ui/card";
@@ -225,6 +226,16 @@ export const MoviesView = memo(function MoviesView({
   const { refreshing, onRefresh } = usePullToRefresh([["radarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
+  const scroll = useScreenScroll();
+  const issues = useArrIssues({
+    healthServiceId: "radarr",
+    queueAdapter: radarrArrQueueAdapter,
+    serviceName: "Radarr",
+    scroll,
+  });
+  // Each tab is its own list, starting at the top.
+  const resetScroll = scroll.reset;
+  useEffect(() => resetScroll(), [tab, resetScroll]);
 
   const searchMutation = useSearchForMovie();
   const searchMissing = useSearchAllMissingMovies();
@@ -345,36 +356,42 @@ export const MoviesView = memo(function MoviesView({
     />
   );
 
+  // The title row: in the list header, and again in the bar that comes back
+  // when scrolling up.
+  const toolbar = (
+    <LibraryToolbar
+      title="Movies"
+      serviceId="radarr"
+      online={radarrHealth?.online}
+      actions={
+        <>
+          {issues.headerButton}
+          <FolderImportButton service="radarr" />
+          {tab === "wanted" && (
+            <ToolbarIconButton
+              icon={ScanSearch}
+              label="Search all missing movies"
+              onPress={handleSearchMissing}
+              disabled={searchMissing.isPending}
+            />
+          )}
+          <ToolbarIconButton
+            icon={Search}
+            label="Add movie"
+            onPress={() => router.push("/movie/search")}
+          />
+        </>
+      }
+      view={tab === "library" ? { mode: view.mode, onToggle: view.toggle } : undefined}
+    />
+  );
+
   const header = (
     <>
       {topSlot}
-      <LibraryToolbar
-        title="Movies"
-        serviceId="radarr"
-        online={radarrHealth?.online}
-        actions={
-          <>
-            <FolderImportButton service="radarr" />
-            {tab === "wanted" && (
-              <ToolbarIconButton
-                icon={ScanSearch}
-                label="Search all missing movies"
-                onPress={handleSearchMissing}
-                disabled={searchMissing.isPending}
-              />
-            )}
-            <ToolbarIconButton
-              icon={Search}
-              label="Add movie"
-              onPress={() => router.push("/movie/search")}
-            />
-          </>
-        }
-        view={tab === "library" ? { mode: view.mode, onToggle: view.toggle } : undefined}
-      />
+      <View onLayout={scroll.onTitleLayout}>{toolbar}</View>
 
-      <HealthIssuesBanner serviceId="radarr" className="mb-4" />
-      <QueueIssuesBanner adapter={radarrArrQueueAdapter} className="mb-4" />
+      {issues.banners}
 
       <ScrollView
         horizontal
@@ -421,39 +438,48 @@ export const MoviesView = memo(function MoviesView({
 
   const body = (
     <>
-      {tab === "library" && (
-        <MovieLibrary
-          monitorFilter={monitorFilter}
-          sort={sort}
-          query={search.applied}
-          mode={view.mode}
-          tagFilter={tagFilter.predicate}
-          onShowAll={showAll}
-          onLongPress={openMovieSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "wanted" && (
-        <MovieWanted
-          onLongPress={openMovieSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "queue" && (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={contentContainerStyle}
-          refreshControl={refreshCtl}
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          <MovieQueue onLongPress={openQueueSheet} />
-        </ScrollView>
-      )}
+      <ScreenScrollProvider value={scroll.onScroll}>
+        <View className="flex-1">
+          {tab === "library" && (
+            <MovieLibrary
+              monitorFilter={monitorFilter}
+              sort={sort}
+              query={search.applied}
+              mode={view.mode}
+              tagFilter={tagFilter.predicate}
+              onShowAll={showAll}
+              onLongPress={openMovieSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "wanted" && (
+            <MovieWanted
+              onLongPress={openMovieSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "queue" && (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={contentContainerStyle}
+              refreshControl={refreshCtl}
+              showsVerticalScrollIndicator={false}
+              onScroll={scroll.onScroll}
+              scrollEventThrottle={16}
+            >
+              {header}
+              <MovieQueue onLongPress={openQueueSheet} />
+            </ScrollView>
+          )}
+          <QuickReturnBar visible={scroll.titleVisible}>{toolbar}</QuickReturnBar>
+        </View>
+      </ScreenScrollProvider>
+
+      {issues.modals}
 
       <ActionSheet
         {...flow.bind("actions")}
