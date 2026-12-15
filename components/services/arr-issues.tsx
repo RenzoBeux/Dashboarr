@@ -239,13 +239,9 @@ export function useArrIssues({
         );
         return;
       }
+      // No toast: closing a banner is minor, and it comes back on its own.
       const group = kind === "health" ? view.health : view.queue;
-      const id = bannerRuleId(instanceId, kind);
-      hideRule(id, makeHideRule(choice, group?.keys ?? [], now));
-      toastWithAction(
-        choice === "day" ? "Hidden for 24 hours" : "Hidden until something changes",
-        { label: "Undo", onPress: () => showRule(id) },
-      );
+      hideRule(bannerRuleId(instanceId, kind), makeHideRule(choice, group?.keys ?? [], now));
       return;
     }
     const source = target.issue.source;
