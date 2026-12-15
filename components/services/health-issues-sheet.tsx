@@ -24,6 +24,7 @@ import { TestAllResultsPanel } from "@/components/services/test-all-results-pane
 import { useSheetBottomPadding } from "@/hooks/use-bottom-inset";
 import { useUiScale } from "@/hooks/use-ui-scale";
 import { lightHaptic } from "@/lib/haptics";
+import { healthCheckName } from "@/lib/arr-health-names";
 import {
   testAllTargetForHealthSource,
   HEALTH_TYPE_COLOR,
@@ -151,7 +152,7 @@ export function HealthIssuesSheet({
                       </View>
                       <View className="flex-1 gap-1">
                         <Text className="text-zinc-200 text-sm font-semibold">
-                          {issue.source}
+                          {healthCheckName(issue.source)}
                         </Text>
                         <Text className="text-zinc-400 text-sm">{issue.message}</Text>
                         {canTest || issue.wikiUrl ? (
