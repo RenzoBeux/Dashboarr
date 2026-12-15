@@ -21,6 +21,24 @@ const cookies = createCookieSessionCache();
 // A restore may reuse this id with other settings.
 registerSessionReset(cookies.clearIfUsed);
 
+// React Native puts no limit of its own on a request, so one a busy qBittorrent
+// never answers would hold its connection, and the poll behind it, forever.
+// Reads only: a delete or an upload may rightly take long, and aborting it
+// wouldn't undo it.
+const READ_TIMEOUT_MS = 30_000;
+// Logins and the health check.
+const PROBE_TIMEOUT_MS = 15_000;
+
+async function fetchWithin(ms: number, url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // Resolve which qBittorrent instance to talk to. The hooks layer (step 3) will
 // thread instanceId explicitly; until then, callers default to the active
 // qBittorrent picked by the user (or the first instance if none is active).
@@ -57,7 +75,7 @@ export async function qbLogin(instanceId?: string): Promise<boolean> {
 
   const url = buildUrl(baseUrl, apiBase, "/auth/login");
   const response = await cookies.login(id, session, url, () =>
-    fetch(url, {
+    fetchWithin(PROBE_TIMEOUT_MS, url, {
       method: "POST",
       headers,
       body: `username=${encodeURIComponent(secrets.username ?? "")}&password=${encodeURIComponent(secrets.password ?? "")}`,
@@ -152,8 +170,11 @@ async function qbRequest<T>(
   path: string,
   options?: RequestInit,
   instanceId?: string,
+  readTimeout = READ_TIMEOUT_MS,
 ): Promise<T> {
   const id = resolveQbInstanceId(instanceId);
+  const send = (url: string, init: RequestInit) =>
+    (init.method ?? "GET") === "GET" ? fetchWithin(readTimeout, url, init) : fetch(url, init);
   // Bound before the settings are read, like the login.
   const session = cookies.session(id);
   const store = useConfigStore.getState();
@@ -190,7 +211,7 @@ async function qbRequest<T>(
     applyCookie(headers, await cookies.cookieForRequest(id, session));
   }
 
-  const response = await fetch(buildUrl(baseUrl, apiBase, path), {
+  const response = await send(buildUrl(baseUrl, apiBase, path), {
     ...options,
     headers,
     ...(apiKey ? { credentials: "omit" } : {}),
@@ -201,7 +222,7 @@ async function qbRequest<T>(
     await cookies.dropCookie(id, session);
     await ensureAuth(id);
     applyCookie(headers, await cookies.cookieForRequest(id, session));
-    const retry = await fetch(buildUrl(baseUrl, apiBase, path), {
+    const retry = await send(buildUrl(baseUrl, apiBase, path), {
       ...options,
       headers,
     });
@@ -251,7 +272,7 @@ export async function qbHealthCheck(
   instanceId: string,
 ): Promise<"ok" | "auth_failed" | "offline"> {
   try {
-    const version = await qbRequest<string>("/app/version", undefined, instanceId);
+    const version = await qbRequest<string>("/app/version", undefined, instanceId, PROBE_TIMEOUT_MS);
     if (typeof version === "string" && version.length > 0) return "ok";
     return "offline";
   } catch (err) {
