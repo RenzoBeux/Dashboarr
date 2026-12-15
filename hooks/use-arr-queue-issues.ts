@@ -19,21 +19,25 @@ import type { ArrQueueAdapter, ArrQueueItem } from "@/lib/arr-queue-adapter";
  * its refetch) derive the summary severity from what they actually render, via
  * `worstQueueSeverity`, so the badge can't disagree with the list.
  */
-export function useArrQueueIssues(adapter: ArrQueueAdapter, instanceId?: string) {
+//
+// `adapter` null: the screen has no queue (Prowlarr), and nothing is fetched.
+export function useArrQueueIssues(adapter: ArrQueueAdapter | null, instanceId?: string) {
+  // Hooks run unconditionally; with no adapter the fallback kind is read but
+  // the query stays disabled.
   const { instanceId: id, enabled } = useInstanceTarget(
-    adapter.serviceId,
+    adapter?.serviceId ?? "radarr",
     instanceId,
   );
 
   const { data } = useQuery({
-    queryKey: adapter.queueQueryKey(id!),
-    queryFn: () => adapter.fetchQueue(id!),
+    queryKey: adapter ? adapter.queueQueryKey(id!) : ["no-queue"],
+    queryFn: () => adapter!.fetchQueue(id!),
     refetchInterval: POLLING_INTERVALS.queue,
-    enabled: enabled && !!id,
+    enabled: adapter != null && enabled && !!id,
   });
 
   const issues = useMemo<ArrQueueItem[]>(() => {
-    if (!data || !id) return [];
+    if (!adapter || !data || !id) return [];
     return adapter.toItems(data, id).filter((item) => item.severity !== null);
   }, [adapter, data, id]);
 
@@ -59,10 +63,10 @@ const REMOVE_TOAST: Record<ArrQueueRemoveMode, string> = {
 };
 
 export function useRemoveFromArrQueue(
-  adapter: ArrQueueAdapter,
+  adapter: ArrQueueAdapter | null,
   instanceId?: string,
 ) {
-  const { instanceId: id } = useInstanceTarget(adapter.serviceId, instanceId);
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr", instanceId);
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -72,10 +76,10 @@ export function useRemoveFromArrQueue(
     }: {
       queueId: number;
       mode: ArrQueueRemoveMode;
-    }) => adapter.removeFromQueue(id!, queueId, REMOVE_OPTIONS[mode]),
+    }) => adapter!.removeFromQueue(id!, queueId, REMOVE_OPTIONS[mode]),
     onSuccess: (_data, { mode }) => {
       toast(REMOVE_TOAST[mode]);
-      if (!id) return;
+      if (!id || !adapter) return;
       queryClient.invalidateQueries({ queryKey: adapter.queueQueryKey(id) });
       // Prefix match — also refreshes the full ["<service>", id, "wanted", "all"]
       // list, since a blocklisted grab puts its media back in wanted/missing.
@@ -92,18 +96,18 @@ export function useRemoveFromArrQueue(
  * (plus the regular queue poll) is what clears the row.
  */
 export function useForceImportArrQueue(
-  adapter: ArrQueueAdapter,
+  adapter: ArrQueueAdapter | null,
   instanceId?: string,
 ) {
-  const { instanceId: id } = useInstanceTarget(adapter.serviceId, instanceId);
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr", instanceId);
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({ downloadId }: { downloadId: string }) =>
-      adapter.forceImport!(id!, downloadId),
+      adapter!.forceImport!(id!, downloadId),
     onSuccess: () => {
-      toast(`Import started, ${adapter.displayName} is processing it`);
-      if (!id) return;
+      toast(`Import started, ${adapter?.displayName ?? "the service"} is processing it`);
+      if (!id || !adapter) return;
       queryClient.invalidateQueries({ queryKey: adapter.queueQueryKey(id) });
     },
     onError: (err) => toastError("Force import failed", err),
