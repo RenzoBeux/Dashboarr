@@ -10,6 +10,7 @@ import { aggregateMultiInstanceState } from "@/lib/multi-instance-query";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   getArrHealth,
+  recheckArrHealth,
   testAllForHealthSource,
   worstSeverity,
   ARR_HEALTH_SERVICE_IDS,
@@ -146,9 +147,11 @@ export function useTestAllForHealth() {
     mutationFn: ({ serviceId, instanceId, source }: TestAllHealthVars) =>
       testAllForHealthSource(serviceId, source, instanceId),
     onSuccess: (_outcome, { serviceId, instanceId }) => {
-      queryClient.invalidateQueries({
-        queryKey: [serviceId, instanceId, "health"],
-      });
+      const refetch = () =>
+        queryClient.invalidateQueries({ queryKey: [serviceId, instanceId, "health"] });
+      // The results show right away; the health list follows once *arr has
+      // re-run its checks (it would otherwise keep the old warning for hours).
+      recheckArrHealth(serviceId, instanceId).then(refetch, refetch);
     },
   });
 }

@@ -264,6 +264,39 @@ export async function testAllForHealthSource(
   return summarizeTestAll(results, target, names);
 }
 
+// *arr only recalculates /health on its own schedule or after certain events,
+// so a passing Test all leaves the stale "Unable to communicate" warning up.
+// A CheckHealth command sent through the API counts as a manual trigger and
+// re-runs every check (Servarr's HealthCheckService), as the Status page's
+// button does. It runs asynchronously: wait for it so the refetch that follows
+// sees the new result. Gives up quietly after RECHECK_TIMEOUT_MS.
+const RECHECK_TIMEOUT_MS = 15_000;
+const RECHECK_POLL_MS = 1_000;
+
+export async function recheckArrHealth(
+  serviceId: ArrHealthServiceId,
+  instanceId?: string,
+): Promise<void> {
+  const command = await serviceRequest<{ id?: unknown } | null>(serviceId, "/command", {
+    method: "POST",
+    body: JSON.stringify({ name: "CheckHealth" }),
+    instanceId,
+  });
+  const id = command?.id;
+  if (typeof id !== "number") return;
+  const deadline = Date.now() + RECHECK_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, RECHECK_POLL_MS));
+    const state = await serviceRequest<{ status?: unknown } | null>(
+      serviceId,
+      `/command/${id}`,
+      { instanceId },
+    );
+    const status = state?.status;
+    if (status !== "queued" && status !== "started") return;
+  }
+}
+
 // One-line verdict for the results view's header. The per-provider detail lives
 // in the list below it, so this stays a count and never has to elide anything.
 export function describeTestAllOutcome(outcome: TestAllOutcome): {
