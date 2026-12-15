@@ -15,7 +15,14 @@ import type {
   WebShortcut,
   WidgetSlot,
 } from "@/lib/config-types";
-import type { NotificationSettings, NotifCategory, AppriseConfig } from "@/lib/config-types";
+import type {
+  NotificationSettings,
+  NotifCategory,
+  AppriseConfig,
+  IssueBannerMode,
+  IssueBannerOverride,
+  IssueBannerSettings,
+} from "@/lib/config-types";
 import { isValidWeekStart } from "@/lib/week-start-values";
 import { NOTIF_CATEGORIES } from "@/lib/notification-categories";
 import { isValidAppTheme } from "@/lib/app-themes";
@@ -488,6 +495,37 @@ function coerceDashboard(v: unknown): Dashboard | null {
   return out;
 }
 
+const ISSUE_BANNER_MODES: readonly IssueBannerMode[] = ["banner", "icon", "off"];
+
+function isIssueBannerMode(v: unknown): v is IssueBannerMode {
+  return typeof v === "string" && (ISSUE_BANNER_MODES as readonly string[]).includes(v);
+}
+
+// v66. A mode this app doesn't know (a newer app's) falls back to the default
+// instead of rejecting the whole backup, like an unknown notification key.
+export function coerceIssueBannerSettings(v: unknown): IssueBannerSettings | null {
+  if (!isPlainObject(v)) return null;
+  const out: IssueBannerSettings = {
+    health: isIssueBannerMode(v.health) ? v.health : "banner",
+    queue: isIssueBannerMode(v.queue) ? v.queue : "banner",
+    warningsAsIcon: v.warningsAsIcon === true,
+  };
+  if (v.perInstance !== undefined) {
+    if (!isPlainObject(v.perInstance)) return null;
+    const perInstance: Record<string, IssueBannerOverride> = {};
+    for (const [instanceId, raw] of Object.entries(v.perInstance)) {
+      if (!isPlainObject(raw)) continue;
+      const entry: IssueBannerOverride = {};
+      if (isIssueBannerMode(raw.health)) entry.health = raw.health;
+      if (isIssueBannerMode(raw.queue)) entry.queue = raw.queue;
+      if (typeof raw.warningsAsIcon === "boolean") entry.warningsAsIcon = raw.warningsAsIcon;
+      if (Object.keys(entry).length > 0) perInstance[instanceId] = entry;
+    }
+    if (Object.keys(perInstance).length > 0) out.perInstance = perInstance;
+  }
+  return out;
+}
+
 function coerceNotificationSettings(v: unknown): NotificationSettings | null {
   if (!isPlainObject(v)) return null;
   // Required keys must all be booleans. Newer keys (added when a service was
@@ -815,6 +853,12 @@ export function validateExportPayload(raw: unknown): ExportPayload {
   if (raw.weekStart !== undefined && raw.weekStart !== null) {
     if (!isValidWeekStart(raw.weekStart)) throw new Error("Config weekStart is invalid");
     payload.weekStart = raw.weekStart;
+  }
+
+  if (raw.issueBanners !== undefined && raw.issueBanners !== null) {
+    const coerced = coerceIssueBannerSettings(raw.issueBanners);
+    if (!coerced) throw new Error("Config issueBanners is invalid");
+    payload.issueBanners = coerced;
   }
 
   return payload;

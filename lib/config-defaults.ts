@@ -14,6 +14,7 @@ import { CURRENT_CONFIG_VERSION } from "@/store/config-migrations";
 import type {
   Dashboard,
   ExportPayload,
+  IssueBannerSettings,
   NotificationSettings,
   ServiceConfig,
   ServiceInstance,
@@ -50,6 +51,13 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   // the backend's schema defaults, which is what "Use default" reports.
   cleanuparrRemoved: true,
   cleanuparrCleaned: false,
+};
+
+// v66: every issue gets a banner, as before the setting existed.
+export const DEFAULT_ISSUE_BANNER_SETTINGS: IssueBannerSettings = {
+  health: "banner",
+  queue: "banner",
+  warningsAsIcon: false,
 };
 
 export function defaultServiceConfig(id: ServiceId): ServiceConfig {
@@ -129,6 +137,7 @@ export function blankExportPayload(): ExportPayload {
     dashboards,
     activeDashboardId: dashboards[0]!.id,
     notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
+    issueBanners: { ...DEFAULT_ISSUE_BANNER_SETTINGS },
     wolDevices: [],
     shortcuts: [],
     hapticsEnabled: true,
