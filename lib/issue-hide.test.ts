@@ -159,12 +159,12 @@ describe("buildIssueView", () => {
     expect(v.health?.all).toHaveLength(2);
   });
 
-  it("moves a hidden banner to the icon, acknowledged", () => {
+  it("moves a hidden banner to the icon, still open", () => {
     const v = view({
       rules: { "r1:queue": makeHideRule("change", [queueIssueKey(stuck)], NOW) },
     });
     expect(v.banners.map((b) => b.kind)).toEqual(["health"]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: true }]);
+    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: false }]);
   });
 
   it("brings a hidden banner back when a new issue appears", () => {
@@ -198,7 +198,7 @@ describe("buildIssueView", () => {
   it("sends warnings to the icon when warnings are icon only", () => {
     const v = view({ settings: { ...settings, warningsAsIcon: true } });
     expect(v.banners.map((b) => b.kind)).toEqual(["health"]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: true }]);
+    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: false }]);
   });
 
   it("skips a kind the screen doesn't have", () => {

@@ -13,7 +13,8 @@ const BADGE_BG = { error: "bg-red-600", warning: "bg-amber-600", muted: "bg-zinc
 /**
  * The header's issues icon: everything not on screen as a banner (hidden, set
  * to show as an icon, or scrolled away), with a count. Red or amber while it
- * holds something you haven't hidden yourself, grey once it's all on purpose.
+ * holds any open issue; grey once all it holds are health checks hidden one
+ * by one.
  * `toolbar` matches LibraryToolbar's square buttons, `plain` the bare icon
  * buttons of the Lidarr, Bindery and Prowlarr headers.
  */

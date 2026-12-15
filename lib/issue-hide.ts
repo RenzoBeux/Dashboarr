@@ -128,14 +128,14 @@ export function issuePlacement(args: {
 export interface HeaderIconEntry {
   count: number;
   severity: IssueSeverity;
-  // Hidden or moved to the icon on purpose. Banners merely scrolled out of
-  // view are not acknowledged.
+  // Health checks hidden one by one. Everything else under the icon is still
+  // open: a closed banner, a kind set to Icon, banners scrolled out of view.
   acknowledged: boolean;
 }
 
 export interface HeaderIconState {
   count: number;
-  // "muted" (grey) once everything in it was put there on purpose.
+  // "muted" (grey) once everything in it is a health check hidden one by one.
   tone: IssueSeverity | "muted";
 }
 
@@ -285,7 +285,9 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
     if (g.placement === "banner" && g.severity) {
       banners.push({ kind: g.kind, count: g.shown.length, severity: g.severity });
     } else if (g.placement === "icon" && g.severity) {
-      iconEntries.push({ count: g.shown.length, severity: g.severity, acknowledged: true });
+      // Closing the banner (or setting the kind to Icon) only moves the issues
+      // here; they are still open, so they keep the icon red or amber.
+      iconEntries.push({ count: g.shown.length, severity: g.severity, acknowledged: false });
     }
     if (g.hiddenOne.length > 0) {
       iconEntries.push({
