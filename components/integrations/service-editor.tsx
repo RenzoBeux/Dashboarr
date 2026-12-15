@@ -181,6 +181,10 @@ export function ServiceEditor({
   // that still compares as dirty cannot re-arm it during the pop.
   const leavingRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  // Set once Delete is confirmed. leave() reads it, so the deletion survives
+  // a save that finishes during the confirm's dismissal and queues its own
+  // leave, which replaces the one performDelete queued.
+  const deleteConfirmedRef = useRef(false);
   const beginLeaving = () => {
     if (leavingRef.current) return false;
     leavingRef.current = true;
@@ -326,6 +330,10 @@ export function ServiceEditor({
   const disablePrevention = usePreventRemove(
     (isDirty || isBlankNewInstance) && !leaving,
     ({ repeat }) => {
+      // A second Back that reached the guard before the render that drops
+      // it. The editor is already leaving, and replaying this one would pop
+      // the screen under it too.
+      if (leavingRef.current) return;
       // Abandoning an instance you just added and never filled in. Nothing
       // to save, so do not ask: drop the empty row and leave.
       if (!isDirty && isBlankNewInstance) {
@@ -346,6 +354,15 @@ export function ServiceEditor({
   // unsaved sheet, and the save's leave must wait for it to close (#83).
   const leave = () => {
     if (!beginLeaving()) return;
+    if (deleteConfirmedRef.current) {
+      // The guard must not challenge a deletion: the instance is going away,
+      // so there is nothing left to save.
+      leaveRepeatRef.current = null;
+      disablePrevention();
+      onDeleted();
+      removeConfirmedInstance();
+      return;
+    }
     const repeat = leaveRepeatRef.current;
     leaveRepeatRef.current = null;
     if (repeat) {
@@ -872,49 +889,46 @@ export function ServiceEditor({
 
   const performDelete = () => {
     flow.close();
-    // Only after the confirm is fully gone (issue #83). Pop FIRST, then tear
-    // down: removeInstance flips `inst` to undefined, so awaiting it before
-    // leaving would flash the "Not found" branch under the pop animation.
-    // The store action is not tied to this component and completes fine after
-    // the unmount.
-    flow.whenClear(() => {
-      // The guard must not challenge a deletion — the instance is going away,
-      // so there is nothing left to save.
-      leaveRepeatRef.current = null;
-      if (beginLeaving()) {
-        disablePrevention();
-        onDeleted();
+    // Only after the confirm is fully gone (issue #83). leave() sees the
+    // flag, pops, and then calls removeConfirmedInstance.
+    deleteConfirmedRef.current = true;
+    flow.whenClear(leave);
+  };
+
+  // Pop FIRST, then tear down: removeInstance flips `inst` to undefined, so
+  // awaiting it before leaving would flash the "Not found" branch under the
+  // pop animation. The store action is not tied to this component and
+  // completes fine after the unmount.
+  const removeConfirmedInstance = () => {
+    void withConfigWrite(async () => {
+      if (serviceId === "qbittorrent") {
+        await qbClearSession(instanceId);
       }
-      void withConfigWrite(async () => {
-        if (serviceId === "qbittorrent") {
-          await qbClearSession(instanceId);
-        }
-        if (serviceId === "navidrome") {
-          navidromeClearSession(instanceId);
-        }
-        if (serviceId === "pihole") {
-          await piholeClearSession(instanceId);
-        }
-        if (serviceId === "adguard") {
-          await adguardClearSession(instanceId);
-        }
-        if (serviceId === "beszel") {
-          beszelClearSession(instanceId);
-        }
-        if (serviceId === "overseerr") {
-          await seerrClearSession(instanceId);
-        }
-        await removeInstance(serviceId, instanceId);
-        // Every kind must keep at least one slot. Leaving the array empty
-        // crashes the workspace editor, which reads list[0].id unguarded for
-        // any kind it considers single-instance (app/dashboard-edit/[id].tsx).
-        // A fresh blank placeholder also restores the kind to "not set up", so
-        // it leaves Your services and reappears under Add a service.
-        if (isLastInstance) {
-          addInstance(serviceId, { name: kindLabel });
-        }
-      }).catch((err) => toastError("Could not remove the service", err));
-    });
+      if (serviceId === "navidrome") {
+        navidromeClearSession(instanceId);
+      }
+      if (serviceId === "pihole") {
+        await piholeClearSession(instanceId);
+      }
+      if (serviceId === "adguard") {
+        await adguardClearSession(instanceId);
+      }
+      if (serviceId === "beszel") {
+        beszelClearSession(instanceId);
+      }
+      if (serviceId === "overseerr") {
+        await seerrClearSession(instanceId);
+      }
+      await removeInstance(serviceId, instanceId);
+      // Every kind must keep at least one slot. Leaving the array empty
+      // crashes the workspace editor, which reads list[0].id unguarded for
+      // any kind it considers single-instance (app/dashboard-edit/[id].tsx).
+      // A fresh blank placeholder also restores the kind to "not set up", so
+      // it leaves Your services and reappears under Add a service.
+      if (isLastInstance) {
+        addInstance(serviceId, { name: kindLabel });
+      }
+    }).catch((err) => toastError("Could not remove the service", err));
   };
 
   if (!inst) {
