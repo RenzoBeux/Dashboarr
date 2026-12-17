@@ -29,7 +29,7 @@ import {
   type ArrQueueRemoveMode,
 } from "@/hooks/use-arr-queue-issues";
 import { healthCheckName } from "@/lib/arr-health-names";
-import { lightHaptic, mediumHaptic } from "@/lib/haptics";
+import { lightHaptic } from "@/lib/haptics";
 import {
   bannerRuleId,
   buildIssueView,
@@ -37,6 +37,8 @@ import {
   headerIconState,
   healthIssueKey,
   makeHideRule,
+  queueIssueKey,
+  queueItemRuleId,
   resolveIssueSettings,
   type HeaderIconEntry,
   type HideChoice,
@@ -56,11 +58,15 @@ interface PendingAction {
   mode: QueueActionMode;
 }
 
-// What the hide menu acts on: a whole banner (held on the screen) or one health
-// check ("Hide…" in the issues sheet). Same menu for both.
+// What the hide menu acts on: a whole banner (held on the screen), or one health
+// check or stuck grab ("Hide…" in the issues sheet). Same menu for all.
 type BannerTarget = { type: "banner"; kind: IssueBannerKind };
-type CheckTarget = { type: "check"; issue: ArrHealthIssue };
-type HideTarget = BannerTarget | CheckTarget;
+type RowTarget =
+  | { type: "check"; issue: ArrHealthIssue }
+  | { type: "queueItem"; item: ArrQueueItem };
+type HideTarget = BannerTarget | RowTarget;
+// The menu open inside the issues sheet.
+type RowMenu = { menu: "hide"; target: RowTarget } | { menu: "actions"; item: ArrQueueItem };
 
 // Confirm-dialog copy per action. "Blocklist" here means *arr marks the grab as
 // failed so the release is never picked up again; the search variant
@@ -117,6 +123,20 @@ const KIND_WORDS: Record<IssueBannerKind, [string, string]> = {
 function countLabel(kind: IssueBannerKind, count: number): string {
   const [one, many] = KIND_WORDS[kind];
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
+}
+
+function rowName(target: RowTarget): string {
+  return target.type === "check" ? healthCheckName(target.issue.source) : target.item.title;
+}
+
+function describeRow(target: RowTarget, instanceId: string): { id: string; name: string } {
+  return {
+    id:
+      target.type === "check"
+        ? checkRuleId(instanceId, target.issue.source)
+        : queueItemRuleId(instanceId, target.item.id),
+    name: rowName(target),
+  };
 }
 
 /**
@@ -201,21 +221,20 @@ export function useArrIssues({
 
   const flow = useModalFlow<{
     issues: void;
-    // Only banners: a health check's menu opens inside the issues sheet.
+    // Only banners: the menus of a single issue open inside the issues sheet.
     hideMenu: BannerTarget;
-    itemActions: ArrQueueItem;
     confirmAction: PendingAction;
   }>();
   const [tab, setTab] = useState<IssuesTab>("all");
   // The menu inside the issues sheet. Kept while it closes, so its text doesn't
   // change during the animation.
-  const [rowMenu, setRowMenu] = useState<{ open: boolean; target: CheckTarget | null }>({
+  const [rowMenu, setRowMenu] = useState<{ open: boolean; content: RowMenu | null }>({
     open: false,
-    target: null,
+    content: null,
   });
-  const openRowMenu = (target: CheckTarget) => {
+  const openRowMenu = (content: RowMenu) => {
     lightHaptic();
-    setRowMenu({ open: true, target });
+    setRowMenu({ open: true, content });
   };
   const openIssues = (next: IssuesTab) => {
     setTab(next);
@@ -244,20 +263,29 @@ export function useArrIssues({
       hideRule(bannerRuleId(instanceId, kind), makeHideRule(choice, group?.keys ?? [], now));
       return;
     }
-    const source = target.issue.source;
-    const keys = (view.health?.all ?? [])
-      .filter((i) => i.source === source)
-      .map(healthIssueKey);
-    const id = checkRuleId(instanceId, source);
+    const { id, name } = describeRow(target, instanceId);
+    const keys =
+      target.type === "queueItem"
+        ? [queueIssueKey(target.item)]
+        : (view.health?.all ?? [])
+            .filter((i) => i.source === target.issue.source)
+            .map(healthIssueKey);
     hideRule(id, makeHideRule(choice, keys, now));
     toastWithAction(
       choice === "always"
-        ? `${healthCheckName(source)} hidden`
+        ? `${name} hidden`
         : choice === "day"
-          ? `${healthCheckName(source)} hidden for 24 hours`
-          : `${healthCheckName(source)} hidden until it changes`,
+          ? `${name} hidden for 24 hours`
+          : `${name} hidden until it changes`,
       { label: "Undo", onPress: () => showRule(id) },
     );
+  };
+
+  const showRow = (target: RowTarget) => {
+    if (!instanceId) return;
+    const { id, name } = describeRow(target, instanceId);
+    showRule(id);
+    toast(`${name} shows in the banner again`, "info");
   };
 
   const hideMenu = (
@@ -266,7 +294,7 @@ export function useArrIssues({
     title:
       target.type === "banner"
         ? `Hide the ${KIND_WORDS[target.kind][1]} banner`
-        : `Hide “${healthCheckName(target.issue.source)}”`,
+        : `Hide “${rowName(target)}”`,
     subtitle: "Still listed under the issues icon.",
     actions: [
       {
@@ -284,7 +312,9 @@ export function useArrIssues({
         subtitle:
           target.type === "banner"
             ? `Shows ${target.kind} issues on ${instanceName} as an icon`
-            : "Until you show it again",
+            : target.type === "queueItem"
+              ? "As long as it's in the queue"
+              : "Until you show it again",
         icon: <Icon icon={BellOff} size={18} color="#a1a1aa" />,
         onPress: () => hide(target, "always"),
       },
@@ -294,7 +324,7 @@ export function useArrIssues({
 
   // --- Queue actions -----------------------------------------------------------
 
-  const sheetItem = flow.payload("itemActions");
+  const sheetItem = rowMenu.content?.menu === "actions" ? rowMenu.content.item : null;
   const pending = flow.payload("confirmAction");
   const queueName = queueAdapter?.displayName ?? serviceName;
 
@@ -331,8 +361,9 @@ export function useArrIssues({
                         ...(queueInstanceId ? { instanceId: queueInstanceId } : {}),
                       },
                     };
-                    // Pushing a route is a "present" for iOS's purposes, so it
-                    // waits for the sheet to be fully gone — see CLAUDE.md.
+                    // Closes the issues sheet first. Pushing a route is a
+                    // "present" for iOS's purposes, so it waits for the sheet
+                    // to be fully gone — see CLAUDE.md.
                     flow.whenClear(() => router.push(target));
                   },
                 },
@@ -399,6 +430,7 @@ export function useArrIssues({
         // Back to the list so several stuck grabs can be cleared in a row.
         onSuccess: () => {
           setRemovedIds((prev) => (prev.includes(item.id) ? prev : [...prev, item.id]));
+          if (instanceId) showRule(queueItemRuleId(instanceId, item.id));
           if (othersLeft) flow.open("issues");
         },
       },
@@ -466,34 +498,32 @@ export function useArrIssues({
               }
             : null
         }
-        queue={queueAdapter ? queueIssues : null}
+        queue={
+          queueAdapter
+            ? { shown: view.queue?.shown ?? [], hidden: view.queue?.hiddenOne ?? [] }
+            : null
+        }
         menu={{
           visible: rowMenu.open,
           onClose: () => setRowMenu((m) => ({ ...m, open: false })),
-          ...(rowMenu.target ? hideMenu(rowMenu.target) : { actions: [] }),
+          ...(rowMenu.content?.menu === "hide"
+            ? hideMenu(rowMenu.content.target)
+            : { title: sheetItem?.title, subtitle: sheetItem?.statusLabel, actions: queueActions }),
         }}
-        onHideCheck={(issue) => openRowMenu({ type: "check", issue })}
-        onShowCheck={(issue) => {
-          if (!instanceId) return;
-          showRule(checkRuleId(instanceId, issue.source));
-          toast(`${healthCheckName(issue.source)} shows in the banner again`, "info");
-        }}
-        onSelectQueueItem={(item) => {
-          mediumHaptic();
-          flow.open("itemActions", item);
-        }}
+        onHideCheck={(issue) =>
+          openRowMenu({ menu: "hide", target: { type: "check", issue } })
+        }
+        onShowCheck={(issue) => showRow({ type: "check", issue })}
+        onQueueActions={(item) => openRowMenu({ menu: "actions", item })}
+        onHideQueueItem={(item) =>
+          openRowMenu({ menu: "hide", target: { type: "queueItem", item } })
+        }
+        onShowQueueItem={(item) => showRow({ type: "queueItem", item })}
       />
 
       <ActionSheet
         {...flow.bind("hideMenu")}
         {...(hideTarget ? hideMenu(hideTarget) : { actions: [] })}
-      />
-
-      <ActionSheet
-        {...flow.bind("itemActions")}
-        title={sheetItem?.title}
-        subtitle={sheetItem?.statusLabel}
-        actions={queueActions}
       />
 
       <ConfirmModal

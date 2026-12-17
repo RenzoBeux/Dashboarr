@@ -1,30 +1,43 @@
-import { Pressable, Text, View } from "react-native";
-import { AlertTriangle, ChevronRight } from "lucide-react-native";
+import { Text, View } from "react-native";
+import { AlertTriangle, Wrench } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
+import {
+  IssueHideAction,
+  IssueRowAction,
+  IssueRowTitle,
+} from "@/components/services/issue-row-parts";
 import type { ArrQueueItem } from "@/lib/arr-queue-adapter";
 
 /** One stuck grab (#285): a blocked import, a stalled or failed download. */
 export function QueueIssueRow({
   item,
-  onPress,
+  hidden,
+  onActions,
+  onHide,
+  onShow,
 }: {
   item: ArrQueueItem;
-  onPress: () => void;
+  // Hidden from the banner on this phone; listed last with "Show again".
+  hidden: boolean;
+  // Opens the menu with force import, remove and so on.
+  onActions: () => void;
+  // Opens the hide menu.
+  onHide: () => void;
+  onShow: () => void;
 }) {
   const isError = item.severity === "error";
   return (
-    <Pressable
-      onPress={onPress}
-      className="flex-row gap-3 bg-surface border border-border rounded-2xl p-3 active:opacity-70"
+    <View
+      className={`flex-row gap-3 bg-surface border border-border rounded-2xl p-3 ${
+        hidden ? "opacity-70" : ""
+      }`}
     >
       <View className="pt-0.5">
         <Icon icon={AlertTriangle} size={18} color={isError ? "#f87171" : "#fbbf24"} />
       </View>
 
       <View className="flex-1 gap-1">
-        <Text className="text-zinc-200 text-sm font-semibold" numberOfLines={2}>
-          {item.title}
-        </Text>
+        <IssueRowTitle title={item.title} hidden={hidden} />
         {item.subtitle ? <Text className="text-zinc-500 text-xs">{item.subtitle}</Text> : null}
 
         <Text className={`text-xs font-semibold ${isError ? "text-red-300" : "text-amber-200"}`}>
@@ -42,11 +55,12 @@ export function QueueIssueRow({
         <Text className="text-zinc-600 text-xs mt-1" numberOfLines={2}>
           {item.releaseTitle}
         </Text>
-      </View>
 
-      <View className="justify-center">
-        <Icon icon={ChevronRight} size={16} color="#71717a" />
+        <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2 mt-1">
+          <IssueRowAction icon={Wrench} label="Actions…" onPress={onActions} />
+          <IssueHideAction hidden={hidden} onPress={hidden ? onShow : onHide} />
+        </View>
       </View>
-    </Pressable>
+    </View>
   );
 }

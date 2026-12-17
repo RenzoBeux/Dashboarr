@@ -55,6 +55,17 @@ describe("issue hide store", () => {
     expect(Object.keys((getJSON(STORAGE_KEY) as any).rules)).toHaveLength(2);
   });
 
+  it("keeps only the newest rules of single downloads", () => {
+    const { hide } = useIssueHideStore.getState();
+    hide("r1:health:RootFolderCheck", { until: "always" });
+    for (let id = 1; id <= 52; id++) hide(`r1:queue:${id}`, { until: "always" });
+    const ids = Object.keys(useIssueHideStore.getState().rules);
+    expect(ids).toHaveLength(51);
+    expect(ids).toContain("r1:health:RootFolderCheck");
+    expect(ids).not.toContain("r1:queue:2");
+    expect(ids).toContain("r1:queue:3");
+  });
+
   it("forgets every rule of a removed instance", () => {
     const { hide } = useIssueHideStore.getState();
     hide("r1:health", { until: "always" });
@@ -71,6 +82,7 @@ describe("hiddenChecks", () => {
       "r1:health": { until: "always" as const },
       "r1:health:RootFolderCheck": { until: "always" as const },
       "r2:health:UpdateCheck": { until: 5 },
+      "r2:queue:7": { until: "always" as const },
     };
     expect(hiddenChecks(rules).map((c) => c.source)).toEqual(["RootFolderCheck", "UpdateCheck"]);
     expect(hiddenChecks(rules, "r2")).toEqual([

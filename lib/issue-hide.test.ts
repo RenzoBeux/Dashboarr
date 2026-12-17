@@ -7,7 +7,9 @@ import {
   issuePlacement,
   makeHideRule,
   buildIssueView,
+  isQueueItemRuleId,
   queueIssueKey,
+  queueItemRuleId,
   resolveIssueSettings,
 } from "./issue-hide";
 
@@ -21,6 +23,14 @@ describe("issue keys", () => {
     expect(queueIssueKey({ id: 4, severity: "warning", statusLabel: "Import blocked" })).toBe(
       "4|warning|Import blocked",
     );
+  });
+});
+
+describe("queue item rule ids", () => {
+  it("are told apart from banner and check rules", () => {
+    expect(isQueueItemRuleId(queueItemRuleId("r1", 7))).toBe(true);
+    expect(isQueueItemRuleId("r1:queue")).toBe(false);
+    expect(isQueueItemRuleId("r1:health:RootFolderCheck")).toBe(false);
   });
 });
 
@@ -184,6 +194,24 @@ describe("buildIssueView", () => {
     expect(v.banners[0]).toEqual({ kind: "health", count: 1, severity: "warning" });
     expect(v.health?.hiddenOne).toEqual([rootErr]);
     expect(v.iconEntries).toEqual([{ count: 1, severity: "error", acknowledged: true }]);
+  });
+
+  it("takes a hidden download out of the banner but keeps it under the icon", () => {
+    const failed = { id: 8, severity: "error" as const, statusLabel: "Failed" };
+    const v = view({
+      queue: [stuck, failed],
+      rules: { [queueItemRuleId("r1", 8)]: { until: "always" } },
+    });
+    expect(v.banners[1]).toEqual({ kind: "queue", count: 1, severity: "warning" });
+    expect(v.queue?.hiddenOne).toEqual([failed]);
+    expect(v.iconEntries).toEqual([{ count: 1, severity: "error", acknowledged: true }]);
+  });
+
+  it("shows a download hidden until it changes once its state changes", () => {
+    const rules = { [queueItemRuleId("r1", 7)]: makeHideRule("change", [queueIssueKey(stuck)], NOW) };
+    expect(view({ rules }).queue?.shown).toEqual([]);
+    const failed = { ...stuck, severity: "error" as const, statusLabel: "Failed" };
+    expect(view({ rules, queue: [failed] }).queue?.shown).toEqual([failed]);
   });
 
   it("drops a kind set to off, hidden checks included", () => {

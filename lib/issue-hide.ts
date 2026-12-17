@@ -8,9 +8,9 @@ import type {
 // means. Pure: the persisted rules live in store/issue-hide-store.ts and the
 // screen wiring in hooks/use-issue-banners.ts.
 //
-// One hide menu everywhere: a whole banner and a single health check offer the
-// same three choices, and hiding takes the item out of the banners only. It
-// stays listed, and counted, under the header's issues icon.
+// One hide menu everywhere: a whole banner, a single health check and a single
+// stuck grab offer the same three choices, and hiding takes the item out of the
+// banners only. It stays listed, and counted, under the header's issues icon.
 
 export type IssueSeverity = "warning" | "error";
 
@@ -46,13 +46,21 @@ export function queueIssueKey(item: {
 }
 
 // Rule ids. A banner rule covers one kind on one instance; a check rule one
-// health check source on one instance.
+// health check source on one instance; a queue item rule one download.
 export function bannerRuleId(instanceId: string, kind: IssueBannerKind): string {
   return `${instanceId}:${kind}`;
 }
 
 export function checkRuleId(instanceId: string, source: string): string {
   return `${instanceId}:health:${source}`;
+}
+
+export function queueItemRuleId(instanceId: string, queueId: number): string {
+  return `${instanceId}:queue:${queueId}`;
+}
+
+export function isQueueItemRuleId(id: string): boolean {
+  return /^[^:]+:queue:/.test(id);
 }
 
 export function makeHideRule(
@@ -128,14 +136,14 @@ export function issuePlacement(args: {
 export interface HeaderIconEntry {
   count: number;
   severity: IssueSeverity;
-  // Health checks hidden one by one. Everything else under the icon is still
+  // Issues hidden one by one. Everything else under the icon is still
   // open: a closed banner, a kind set to Icon, banners scrolled out of view.
   acknowledged: boolean;
 }
 
 export interface HeaderIconState {
   count: number;
-  // "muted" (grey) once everything in it is a health check hidden one by one.
+  // "muted" (grey) once everything in it was hidden one by one.
   tone: IssueSeverity | "muted";
 }
 
@@ -180,13 +188,14 @@ export interface IssueGroupView<T> {
   kind: IssueBannerKind;
   // Everything reported, for the sheet.
   all: T[];
-  // Not hidden one by one (health checks only; queue items never are).
+  // Not hidden one by one.
   shown: T[];
-  // Health checks hidden one by one.
+  // Hidden one by one.
   hiddenOne: T[];
   // Where `shown` goes. null when nothing is shown.
   placement: IssuePlacement | null;
   severity: IssueSeverity | null;
+  hiddenSeverities: IssueSeverity[];
   // The banner itself was hidden (not set to Icon in settings).
   bannerHidden: boolean;
   // Keys of `shown`, for a "until something changes" hide.
@@ -248,6 +257,7 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
           })
         : null,
       severity,
+      hiddenSeverities: hidden.map(severityOf),
       bannerHidden,
       keys,
     };
@@ -272,7 +282,9 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
         args.queue.filter((i) => i.severity !== null),
         queueIssueKey,
         (i) => i.severity ?? "warning",
-        () => false,
+        (item) =>
+          instanceId != null &&
+          isHideActive(rules[queueItemRuleId(instanceId, item.id)], [queueIssueKey(item)], now),
       )
     : null;
 
@@ -280,7 +292,7 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
   const iconEntries: HeaderIconEntry[] = [];
   for (const g of [health, queue] as (IssueGroupView<HealthLike | QueueLike> | null)[]) {
     if (!g) continue;
-    // "Off" takes the kind off the screen, the checks hidden one by one too.
+    // "Off" takes the kind off the screen, issues hidden one by one too.
     if (settings[g.kind] === "off") continue;
     if (g.placement === "banner" && g.severity) {
       banners.push({ kind: g.kind, count: g.shown.length, severity: g.severity });
@@ -292,7 +304,7 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
     if (g.hiddenOne.length > 0) {
       iconEntries.push({
         count: g.hiddenOne.length,
-        severity: worst(g.hiddenOne.map((i) => healthSeverity(i as HealthLike))),
+        severity: worst(g.hiddenSeverities),
         acknowledged: true,
       });
     }
