@@ -8,8 +8,16 @@ import type { ServiceInstanceHealthStatus } from "@/lib/types";
  */
 export const OFFLINE_CONFIRMATIONS = 3;
 
+/**
+ * Failures further apart than this aren't in a row: checks stop while the app
+ * is in the background, and one that failed as the phone went to sleep must
+ * not count together with the first ones after it wakes.
+ */
+export const MAX_FAILURE_GAP_MS = 60_000;
+
 interface Entry {
   fails: number;
+  failedAt: number;
   // The last answer from the server itself.
   last: ServiceInstanceHealthStatus | null;
 }
@@ -43,6 +51,7 @@ export function createHealthConfirmer() {
       key: string,
       result: ServiceInstanceHealthStatus,
       final = false,
+      now = Date.now(),
     ): ServiceInstanceHealthStatus {
       // A round that outlived its signature must not count for the new one.
       if (signature !== current) return result;
@@ -51,16 +60,19 @@ export function createHealthConfirmer() {
         return result;
       }
       if (result.status !== "offline") {
-        entries.set(key, { fails: 0, last: result });
+        entries.set(key, { fails: 0, failedAt: 0, last: result });
         return result;
       }
-      const entry = entries.get(key) ?? { fails: 0, last: null };
-      const fails = entry.fails + 1;
+      const entry = entries.get(key) ?? { fails: 0, failedAt: 0, last: null };
+      const inARow = now - entry.failedAt <= MAX_FAILURE_GAP_MS;
+      // A confirmed offline stays one until the server answers again.
+      const confirmed = entry.fails >= OFFLINE_CONFIRMATIONS;
+      const fails = inARow || confirmed ? entry.fails + 1 : 1;
       if (fails >= OFFLINE_CONFIRMATIONS) {
-        entries.set(key, { fails, last: null });
+        entries.set(key, { fails, failedAt: now, last: null });
         return result;
       }
-      entries.set(key, { fails, last: entry.last });
+      entries.set(key, { fails, failedAt: now, last: entry.last });
       return { ...(entry.last ?? result), unconfirmed: true };
     },
   };

@@ -1,4 +1,4 @@
-import { createHealthConfirmer } from "./health-confirm";
+import { createHealthConfirmer, MAX_FAILURE_GAP_MS } from "./health-confirm";
 import type { ServiceInstanceHealthStatus } from "@/lib/types";
 
 const base = { instanceId: "r1", instanceName: "Radarr" };
@@ -29,6 +29,20 @@ describe("createHealthConfirmer", () => {
     check(down);
     expect(check(ok)).toEqual(ok);
     expect(check(down)).toEqual({ ...ok, unconfirmed: true });
+  });
+
+  it("doesn't count failures from before a long break", () => {
+    const { c } = setup();
+    const at = (r: ServiceInstanceHealthStatus, now: number) => c.confirm("home", "r1", r, false, now);
+    at(ok, 0);
+    at(down, 1000);
+    at(down, 2000);
+    const woke = 2000 + MAX_FAILURE_GAP_MS + 1;
+    expect(at(down, woke)).toEqual({ ...ok, unconfirmed: true });
+    expect(at(down, woke + 1000)).toEqual({ ...ok, unconfirmed: true });
+    expect(at(down, woke + 2000)).toEqual(down);
+    // Once confirmed, a break doesn't reopen the question.
+    expect(at(down, woke + 2 * MAX_FAILURE_GAP_MS)).toEqual(down);
   });
 
   it("shows a first failure at once, unconfirmed", () => {
