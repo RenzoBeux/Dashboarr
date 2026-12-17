@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Linking, Platform, Text, View } from "react-native";
 import {
   AlertTriangle,
-  EyeOff,
-  Eye,
   ExternalLink,
   Info,
   TestTube,
 } from "lucide-react-native";
 import { Icon } from "@/components/ui/icon";
+import {
+  IssueHideAction,
+  IssueRowAction,
+  IssueRowTitle,
+} from "@/components/services/issue-row-parts";
 import { TestAllResultsPanel } from "@/components/services/test-all-results-panel";
 import { useUiScale } from "@/hooks/use-ui-scale";
 import { useTestAllForHealth } from "@/hooks/use-arr-health";
@@ -117,66 +120,33 @@ export function HealthIssueRow({
         <Icon icon={issueIcon(issue.type)} size={18} color={HEALTH_TYPE_COLOR[issue.type]} />
       </View>
       <View className="flex-1 gap-1">
-        <View className="flex-row items-center gap-2">
-          <Text className="text-zinc-200 text-sm font-semibold shrink">
-            {healthCheckName(issue.source)}
-          </Text>
-          {hidden ? (
-            <View className="flex-row items-center gap-1">
-              <Icon icon={EyeOff} size={12} color="#71717a" />
-              <Text className="text-zinc-500 text-xs">Hidden</Text>
-            </View>
-          ) : null}
-        </View>
+        <IssueRowTitle title={healthCheckName(issue.source)} hidden={hidden} />
         <Text className="text-zinc-400 text-sm">{issue.message}</Text>
         {canTest || issue.wikiUrl || hideAction ? (
           <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2 mt-1">
             {canTest && onTestAll ? (
-              <Pressable
+              <IssueRowAction
+                icon={TestTube}
+                indicator={
+                  testing ? (
+                    <ActivityIndicator
+                      // Native spinner so it always animates (#196). iOS clamps
+                      // numeric sizes, so "small" there; Android tracks the
+                      // UI-scale setting.
+                      size={Platform.OS === "android" ? Math.round(13 * uiScale) : "small"}
+                      color="#3b82f6"
+                    />
+                  ) : undefined
+                }
+                label={testing ? "Testing…" : "Test all"}
                 onPress={onTestAll}
                 disabled={testing}
-                hitSlop={6}
-                className="flex-row items-center gap-1.5 active:opacity-70"
-              >
-                {testing ? (
-                  <ActivityIndicator
-                    // Native spinner so it always animates (#196). iOS clamps
-                    // numeric sizes, so "small" there; Android tracks the
-                    // UI-scale setting.
-                    size={Platform.OS === "android" ? Math.round(13 * uiScale) : "small"}
-                    color="#3b82f6"
-                  />
-                ) : (
-                  <Icon icon={TestTube} size={13} color="#3b82f6" />
-                )}
-                <Text className="text-primary text-sm font-medium">
-                  {testing ? "Testing…" : "Test all"}
-                </Text>
-              </Pressable>
+              />
             ) : null}
             {issue.wikiUrl ? (
-              <Pressable
-                onPress={openWiki}
-                hitSlop={6}
-                className="flex-row items-center gap-1.5 active:opacity-70"
-              >
-                <Icon icon={ExternalLink} size={13} color="#3b82f6" />
-                <Text className="text-primary text-sm font-medium">Open wiki</Text>
-              </Pressable>
+              <IssueRowAction icon={ExternalLink} label="Open wiki" onPress={openWiki} />
             ) : null}
-            {hideAction ? (
-              <Pressable
-                onPress={hideAction}
-                hitSlop={6}
-                accessibilityRole="button"
-                className="flex-row items-center gap-1.5 active:opacity-70"
-              >
-                <Icon icon={hidden ? Eye : EyeOff} size={13} color="#3b82f6" />
-                <Text className="text-primary text-sm font-medium">
-                  {hidden ? "Show again" : "Hide…"}
-                </Text>
-              </Pressable>
-            ) : null}
+            {hideAction ? <IssueHideAction hidden={hidden} onPress={hideAction} /> : null}
           </View>
         ) : null}
       </View>
