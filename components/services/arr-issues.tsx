@@ -286,7 +286,7 @@ export function useArrIssues({
     if (!instanceId) return;
     const { id, name } = describeRow(target, instanceId);
     showRule(id);
-    toast(`${name} shows in the banner again`, "info");
+    toast(`${name} is no longer hidden`, "info");
   };
 
   const hideMenu = (

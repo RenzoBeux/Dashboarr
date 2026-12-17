@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useConfigStore } from "@/store/config-store";
-import { hiddenChecks, useIssueHideStore } from "@/store/issue-hide-store";
+import { isHideExpired } from "@/lib/issue-hide";
+import { hiddenChecks, useIssueHideStore, type HiddenCheck } from "@/store/issue-hide-store";
 
 /**
  * The health checks hidden on this phone, grouped by instance (in the order
@@ -12,12 +13,10 @@ export function useHiddenCheckGroups(instanceId?: string) {
   const serviceInstances = useConfigStore((s) => s.serviceInstances);
 
   return useMemo(() => {
-    const checks = hiddenChecks(rules, instanceId);
-    const groups: {
-      instanceId: string;
-      instanceName: string;
-      checks: ReturnType<typeof hiddenChecks>;
-    }[] = [];
+    // Lapsed 24-hour rules stay in the store until the app restarts.
+    const now = Date.now();
+    const checks = hiddenChecks(rules, instanceId).filter((c) => !isHideExpired(c.rule, now));
+    const groups: { instanceId: string; instanceName: string; checks: HiddenCheck[] }[] = [];
     for (const list of Object.values(serviceInstances)) {
       for (const inst of list ?? []) {
         const own = checks.filter((c) => c.instanceId === inst.id);

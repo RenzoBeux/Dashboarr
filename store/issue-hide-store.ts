@@ -97,12 +97,19 @@ export const useIssueHideStore = create<IssueHideStore>((set, get) => ({
   },
 }));
 
+export interface HiddenCheck {
+  id: string;
+  instanceId: string;
+  source: string;
+  rule: HideRule;
+}
+
 /** The health checks hidden on one instance, or every instance. */
 export function hiddenChecks(
   rules: Record<string, HideRule>,
   instanceId?: string,
-): { id: string; instanceId: string; source: string; rule: HideRule }[] {
-  const out: { id: string; instanceId: string; source: string; rule: HideRule }[] = [];
+): HiddenCheck[] {
+  const out: HiddenCheck[] = [];
   for (const [id, rule] of Object.entries(rules)) {
     const m = /^([^:]+):health:(.+)$/.exec(id);
     if (!m) continue;
