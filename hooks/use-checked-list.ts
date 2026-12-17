@@ -14,11 +14,10 @@ const CHECK_TIMEOUT_MS = 5000;
  * The query behind a view of a whole library or Wanted list, which can be many
  * megabytes. While the view is on screen, a tiny request every minute
  * (`readSignature`, e.g. the newest history entry) tells whether the list
- * changed, and only then is it loaded again. Also reloaded when it is
- * older than 10 minutes, since a signature misses some changes.
+ * changed, and only then is it loaded again. A signature misses some changes,
+ * so a list older than 10 minutes is reloaded too.
  *
- * Only for those views. Hooks that look something up in a library share the
- * cache entry through their own plain query and never poll it.
+ * Other readers of the same key (lookups, the Still Pending card) use a plain query.
  */
 export function useCheckedList<T>({
   readSignature,

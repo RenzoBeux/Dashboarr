@@ -64,7 +64,7 @@ export const rtorrentTorrentAdapter: TorrentAdapter = {
       isLoading: q.isLoading,
       isRefetching: q.isRefetching,
       error: (q.error as Error) ?? null,
-      // rtorrent returns everything in one call — no pagination.
+      // The query holds the whole library, so there are no pages.
       hasNextPage: false,
       isFetchingNextPage: false,
       isFetchNextPageError: false,

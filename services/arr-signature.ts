@@ -22,7 +22,6 @@ export function getArrHistoryHead(
   });
 }
 
-/** The history head as one comparable value. */
 export async function getArrHistorySignature(
   serviceId: ArrServiceId,
   instanceId?: string,

@@ -34,9 +34,9 @@ import type {
   UnifiedTorrent,
 } from "@/lib/torrent-adapter";
 
-// Transmission's torrent-get returns the whole library with no server-side
-// paging/sort/filter, so the list mirrors rtorrent (fetch-all + client-side
-// applyFilterSort, no pagination). The detail screen, turtle mode, and
+// Transmission's torrent-get has no server-side paging/sort/filter, so the list
+// mirrors rtorrent (whole library + client-side applyFilterSort, no pagination).
+// The detail screen, turtle mode, and
 // per-torrent ratio limits mirror qBittorrent — hence the richer capabilities.
 export const transmissionTorrentAdapter: TorrentAdapter = {
   serviceId: "transmission",

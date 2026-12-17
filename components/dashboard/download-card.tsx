@@ -238,14 +238,11 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     "qbittorrent",
     settings.instanceIds,
   );
-  // rtorrent has no per-widget instance binding yet (phase 2) — include every
-  // attached enabled rtorrent instance with its whole library, classified/
-  // sorted/capped client-side below.
+  // rTorrent, Transmission and Deluge have no per-widget instance binding yet:
+  // include every attached enabled instance. Their queries hold the whole list,
+  // which is classified, sorted and capped below.
   const rtInstances = useWorkspaceScopedInstances("rtorrent", undefined);
-  // Transmission, like rtorrent, has no per-widget instance binding yet and
-  // returns the whole library in one torrent-get call.
   const transInstances = useWorkspaceScopedInstances("transmission", undefined);
-  // Deluge, like rtorrent and Transmission, has no per-widget instance binding yet.
   const delugeInstances = useWorkspaceScopedInstances("deluge", undefined);
 
   const qbQueries = useQueries({

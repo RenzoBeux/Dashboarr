@@ -284,10 +284,8 @@ export async function getArtistCounts(
 }
 
 /**
- * getArtistCounts, but downloading the index only when the totals can have
- * changed: it is over 1 MB for a few thousand artists, and the Overview polls
- * every 3s during a scan. No small endpoint returns the same numbers for every
- * account, so the scan status the Overview reads anyway decides.
+ * getArtistCounts, but downloading the index (over 1 MB for a few thousand
+ * artists) only when the scan status says the totals can have changed.
  */
 async function cachedArtistCounts(
   scan: NavidromeScanStatus,

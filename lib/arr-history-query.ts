@@ -12,8 +12,8 @@ import type { RadarrHistory, SonarrHistory } from "@/lib/types";
  * lib/arr-queue-query.ts.
  *
  * Each record embeds a whole movie or series, so the page is a few hundred KB.
- * A poll reads the newest record alone and downloads the page only when it is
- * not on the cached one. The embedded movie or series is as old as the page.
+ * A poll reads the newest record and the total, and downloads the page only when
+ * they don't fit the cached one. The embedded title is as old as the page.
  */
 const HISTORY_PAGE_SIZE = 50;
 

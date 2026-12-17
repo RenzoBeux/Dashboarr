@@ -132,9 +132,7 @@ export function useReannounceTransmissionTorrent(instanceId?: string) {
   });
 }
 
-// Library poll used by the completion watcher. Shares the adapter's torrents query
-// so the downloads screen and the watcher dedupe into one fetch; gated by `active`
-// so it costs nothing at rest.
+// For the completion watcher, gated by `active` so it costs nothing at rest.
 export function useTransmissionTorrentsForWatcher(active: boolean, instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("transmission", instanceId);
   return useQuery({

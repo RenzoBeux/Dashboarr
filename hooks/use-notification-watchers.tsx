@@ -259,9 +259,8 @@ function QbDownloadWatcher({
 }
 
 // --- Transmission: torrent downloading → completed ---
-// torrent-get can't filter by status server-side, so we poll the full library
-// (gated by `active`, and sharing the downloads screen's query key so it
-// dedupes) and track the downloading subset client-side. When a hash leaves
+// We poll the library (gated by `active`, sharing the downloads screen's query
+// key so it dedupes) and track the downloading subset client-side. When a hash leaves
 // that subset we look it up in the SAME payload: now seeding / 100% → notify;
 // paused or gone → skip. No second fetch needed (unlike qBittorrent, whose
 // watcher only sees the downloading slice).

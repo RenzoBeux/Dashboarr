@@ -51,8 +51,8 @@ const NATIVE_JAR_SENTINEL = "__native_cookie_jar__";
 
 interface SessionEntry {
   cookie: string | null;
-  // Whether deluge-web is known to be attached to a deluged daemon. Reset on
-  // any code-2, because deluge-web can lose the daemon at any time.
+  // Whether deluge-web is known to be attached to a deluged daemon. Reset on a
+  // code 2 or an unanswered call: deluge-web can lose the daemon at any time.
   daemonReady: boolean;
   loginPromise: Promise<boolean> | null;
   daemonPromise: Promise<boolean> | null;
@@ -687,9 +687,8 @@ const STATES_MAX_AGE_MS = 60_000;
  * Bring a list read earlier up to date: re-read what is transferring or about to
  * change, then let Deluge's count per state tell whether anything else did.
  *
- * Deluge's own `diff` argument is no alternative. It is relative to the last call
- * of the daemon session, and deluge-web shares one such session between its web
- * page, Sonarr/Radarr and every phone, so they would swallow each other's changes.
+ * Not Deluge's own `diff` argument: all clients of deluge-web share one daemon
+ * session, so they would swallow each other's changes.
  */
 export async function refreshDelugeTorrents(
   list: UnifiedTorrent[] | undefined,
