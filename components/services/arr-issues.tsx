@@ -220,6 +220,14 @@ export function useArrIssues({
     queue: queueAdapter && resolved.queue !== "off" ? queueIssues : null,
   });
 
+  // An "until something changes" rule is done once its check shows again.
+  // Otherwise settings would still list the check as hidden.
+  const shownChecks = view.health?.shown;
+  useEffect(() => {
+    if (!instanceId) return;
+    for (const issue of shownChecks ?? []) showRule(checkRuleId(instanceId, issue.source));
+  }, [shownChecks, instanceId, showRule]);
+
   const flow = useModalFlow<{
     issues: void;
     // Only banners: the menus of a single issue open inside the issues sheet.

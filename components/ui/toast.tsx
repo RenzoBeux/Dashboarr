@@ -213,7 +213,11 @@ function ToastItem({ toast: t, onDismiss }: { toast: Toast; onDismiss: () => voi
       className={`mx-4 mb-2 rounded-xl px-4 py-3 flex-row items-center gap-3 border border-border/50 ${BG_MAP[t.type]}`}
     >
       <Icon icon={ToastIcon} size={18} color={COLOR_MAP[t.type]} />
-      <Text className="text-zinc-200 text-sm flex-1" numberOfLines={LINE_CLAMP[t.type]}>
+      <Text
+        className="text-zinc-200 text-sm flex-1"
+        // The action button takes width from the message.
+        numberOfLines={t.action ? 4 : LINE_CLAMP[t.type]}
+      >
         {t.message}
       </Text>
       {t.action ? (

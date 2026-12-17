@@ -1,4 +1,5 @@
 import { Text, View } from "react-native";
+import { lightHaptic } from "@/lib/haptics";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-control";
 
 /**
@@ -29,7 +30,7 @@ export function DefaultSegments<T extends string>({
   inset?: boolean;
 }) {
   return (
-    <View className={`gap-2 ${inset ? "px-4 py-3" : ""} ${disabled ? "opacity-50" : ""}`}>
+    <View className={`gap-2 ${inset ? "px-4 py-3" : ""}`}>
       <View>
         <View className="flex-row items-baseline gap-2">
           <Text className="text-zinc-100 text-base flex-1">{label}</Text>
@@ -44,7 +45,10 @@ export function DefaultSegments<T extends string>({
       <SegmentedControl
         options={options}
         value={value}
-        onChange={onChange}
+        onChange={(next) => {
+          lightHaptic();
+          onChange(next);
+        }}
         disabled={disabled}
         scrollThreshold={4}
       />
