@@ -594,9 +594,9 @@ function SonarrHistoryWatcher({
 }
 
 // --- Service health: any instance online → offline ---
-// Per-instance: fire one notification per (kind, instance) that goes offline.
-// The instance name lands in the body so multi-instance setups can tell
-// "Radarr (4K) is offline" from "Radarr (1080p) is offline".
+// Tracked per instance; those that go offline in the same round share one
+// notification (lib/offline-alert.ts). It uses instance names, so "Radarr (4K)"
+// and "Radarr (1080p)" can be told apart.
 //
 // Receives the full settings object (not a pre-resolved boolean) so it can
 // consult per-instance "serviceOffline" overrides — different instances of

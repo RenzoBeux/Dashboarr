@@ -1,12 +1,8 @@
 import type { ServiceInstanceHealthStatus } from "@/lib/types";
 
-/**
- * One failed health check says little: a phone waking up or a busy connection
- * fails one now and then, for several services at once. A service counts as
- * offline after this many failures in a row, like the backend's
- * OFFLINE_THRESHOLD.
- */
-export const OFFLINE_CONFIRMATIONS = 3;
+// Failed checks in a row before a service counts as offline, like the backend's
+// OFFLINE_THRESHOLD. A phone waking up or a busy connection fails one now and then.
+const OFFLINE_CONFIRMATIONS = 3;
 
 /**
  * Failures further apart than this aren't in a row: checks stop while the app
@@ -32,14 +28,17 @@ interface Entry {
  */
 export function createHealthConfirmer() {
   let current: string | null = null;
+  let newest = 0;
   const entries = new Map<string, Entry>();
 
   return {
-    /** Call when a round of checks starts. */
-    begin(signature: string) {
-      if (signature === current) return;
-      current = signature;
-      entries.clear();
+    /** Call when a round of checks starts. Returns its number, for `confirm`. */
+    begin(signature: string): number {
+      if (signature !== current) {
+        current = signature;
+        entries.clear();
+      }
+      return ++newest;
     },
 
     /**
@@ -47,14 +46,18 @@ export function createHealthConfirmer() {
      * the network guard skipped the check).
      */
     confirm(
-      signature: string,
+      round: number,
       key: string,
       result: ServiceInstanceHealthStatus,
       final = false,
       now = Date.now(),
     ): ServiceInstanceHealthStatus {
-      // A round that outlived its signature must not count for the new one.
-      if (signature !== current) return result;
+      // Only the newest round counts: one replaced by a refresh fails on the same
+      // hiccup. Unconfirmed, since the result stays cached for its network and
+      // shows again when the phone returns there.
+      if (round !== newest) {
+        return result.status === "offline" ? { ...result, unconfirmed: true } : result;
+      }
       if (final) {
         entries.delete(key);
         return result;

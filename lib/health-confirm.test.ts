@@ -8,8 +8,11 @@ const auth: ServiceInstanceHealthStatus = { ...base, online: true, status: "auth
 
 function setup() {
   const c = createHealthConfirmer();
-  c.begin("home");
-  return { c, check: (r: ServiceInstanceHealthStatus, final?: boolean) => c.confirm("home", "r1", r, final) };
+  return {
+    c,
+    check: (r: ServiceInstanceHealthStatus, final?: boolean, now?: number) =>
+      c.confirm(c.begin("home"), "r1", r, final, now),
+  };
 }
 
 describe("createHealthConfirmer", () => {
@@ -32,8 +35,8 @@ describe("createHealthConfirmer", () => {
   });
 
   it("doesn't count failures from before a long break", () => {
-    const { c } = setup();
-    const at = (r: ServiceInstanceHealthStatus, now: number) => c.confirm("home", "r1", r, false, now);
+    const { check } = setup();
+    const at = (r: ServiceInstanceHealthStatus, now: number) => check(r, false, now);
     at(ok, 0);
     at(down, 1000);
     at(down, 2000);
@@ -62,8 +65,18 @@ describe("createHealthConfirmer", () => {
   it("never holds a verdict from another network, nor counts a late one", () => {
     const { c, check } = setup();
     check(ok);
-    c.begin("away");
-    expect(c.confirm("home", "r1", down)).toEqual(down);
-    expect(c.confirm("away", "r1", down)).toEqual({ ...down, unconfirmed: true });
+    const home = c.begin("home");
+    const away = c.begin("away");
+    expect(c.confirm(home, "r1", down)).toEqual({ ...down, unconfirmed: true });
+    expect(c.confirm(away, "r1", down)).toEqual({ ...down, unconfirmed: true });
+  });
+
+  it("counts one failure when refreshes overlap", () => {
+    const { c, check } = setup();
+    check(ok);
+    const rounds = [c.begin("home"), c.begin("home"), c.begin("home")];
+    for (const round of rounds) c.confirm(round, "r1", down);
+    expect(check(down)).toEqual({ ...ok, unconfirmed: true });
+    expect(check(down)).toEqual(down);
   });
 });

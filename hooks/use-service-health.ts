@@ -191,7 +191,7 @@ export function useServiceHealth() {
     // dots don't flash red for a probe cycle when the network or config changes.
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<ServiceHealthStatus[]> => {
-      confirmer.begin(probeSignature);
+      const round = confirmer.begin(probeSignature);
       // Snapshot the instance map for stable iteration. Each kind contributes
       // one ServiceHealthStatus with an `instances` breakdown — kinds with no
       // instances configured (rare; only after a user removes the last one)
@@ -280,7 +280,7 @@ export function useServiceHealth() {
               }).then((result) => {
                 const url = useConfigStore.getState().getActiveUrl(id, inst.id);
                 const final = !inst.enabled || !url || urlBlock(url, inst) !== null;
-                return confirmer.confirm(probeSignature, `${id}:${inst.id}`, result, final);
+                return confirmer.confirm(round, `${id}:${inst.id}`, result, final);
               });
             }),
           );
