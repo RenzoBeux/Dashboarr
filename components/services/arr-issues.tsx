@@ -215,8 +215,9 @@ export function useArrIssues({
     settings: resolved,
     rules,
     now,
-    health: healthServiceId ? (healthData ?? []) : null,
-    queue: queueAdapter ? queueIssues : null,
+    // A kind set to Off is treated like one the screen doesn't have.
+    health: healthServiceId && resolved.health !== "off" ? (healthData ?? []) : null,
+    queue: queueAdapter && resolved.queue !== "off" ? queueIssues : null,
   });
 
   const flow = useModalFlow<{
@@ -405,7 +406,10 @@ export function useArrIssues({
     if (!pending) return;
     const { item, mode } = pending;
     flow.close();
-    const othersLeft = queueIssues.some((i) => i.id !== item.id) || (view.health?.all.length ?? 0) > 0;
+    // Whether the list is worth returning to: the open tab still has something.
+    const othersLeft =
+      (view.queue?.shown ?? []).some((i) => i.id !== item.id) ||
+      (tab === "all" && (view.health?.shown.length ?? 0) > 0);
 
     if (mode === "forceImport") {
       if (!item.downloadId) return;
@@ -489,19 +493,17 @@ export function useArrIssues({
         tab={tab}
         onTab={setTab}
         health={
-          healthServiceId && instanceId
+          healthServiceId && instanceId && view.health
             ? {
                 serviceId: healthServiceId,
                 instanceId,
-                shown: view.health?.shown ?? [],
-                hidden: view.health?.hiddenOne ?? [],
+                shown: view.health.shown,
+                hidden: view.health.hiddenOne,
               }
             : null
         }
         queue={
-          queueAdapter
-            ? { shown: view.queue?.shown ?? [], hidden: view.queue?.hiddenOne ?? [] }
-            : null
+          view.queue ? { shown: view.queue.shown, hidden: view.queue.hiddenOne } : null
         }
         menu={{
           visible: rowMenu.open,
