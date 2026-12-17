@@ -10,6 +10,7 @@ jest.mock("@/hooks/use-instance-target", () => ({
 }));
 jest.mock("@/hooks/use-arr-tags", () => ({}));
 jest.mock("@/lib/arr-queue-query", () => ({}));
+jest.mock("@/lib/arr-history-query", () => ({}));
 jest.mock("@/components/ui/toast", () => ({}));
 
 import { useMutation } from "@tanstack/react-query";

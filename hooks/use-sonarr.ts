@@ -13,7 +13,6 @@ import {
   deleteEpisodeFile,
   deleteEpisodeFiles,
   getCalendar,
-  getHistory,
   getEpisodeHistory,
   searchSeries,
   addSeries,
@@ -37,6 +36,7 @@ import { getArrHistorySignature } from "@/services/arr-signature";
 import { toast, toastError } from "@/components/ui/toast";
 import type { SonarrEpisode, SonarrSeries } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
+import { sonarrHistoryQuery } from "@/lib/arr-history-query";
 import { sonarrQueueQuery } from "@/lib/arr-queue-query";
 import { describeGrabFailure } from "@/lib/download-client-error";
 import { scheduleGrabRecheck } from "@/lib/post-grab-refresh";
@@ -179,9 +179,7 @@ export function useSonarrEpisodeHistory(episodeId: number, instanceId?: string) 
 export function useSonarrHistory(instanceId?: string, active = true) {
   const { instanceId: id, enabled } = useInstanceTarget("sonarr", instanceId);
   return useQuery({
-    queryKey: ["sonarr", id, "history"],
-    queryFn: () => getHistory(1, 50, id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
+    ...sonarrHistoryQuery(id ?? undefined),
     enabled: enabled && !!id && active,
   });
 }

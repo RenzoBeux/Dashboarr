@@ -8,7 +8,6 @@ import {
   getMovies,
   getMovie,
   getCollectionByTmdbId,
-  getHistory,
   getMovieHistory,
   getAllWantedMissing,
   getWantedMissing,
@@ -31,6 +30,7 @@ import { getArrHistorySignature } from "@/services/arr-signature";
 import { toast, toastError } from "@/components/ui/toast";
 import type { RadarrMovie } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
+import { radarrHistoryQuery } from "@/lib/arr-history-query";
 import { radarrQueueQuery } from "@/lib/arr-queue-query";
 import { scheduleGrabRecheck } from "@/lib/post-grab-refresh";
 import { DISK_RESCAN_RECHECK_MS } from "@/lib/arr-filesystem";
@@ -141,9 +141,7 @@ export function useRadarrMovieHistory(movieId: number, instanceId?: string) {
 export function useRadarrHistory(instanceId?: string, active = true) {
   const { instanceId: id, enabled } = useInstanceTarget("radarr", instanceId);
   return useQuery({
-    queryKey: ["radarr", id, "history"],
-    queryFn: () => getHistory(1, 50, id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
+    ...radarrHistoryQuery(id ?? undefined),
     enabled: enabled && !!id && active,
   });
 }
