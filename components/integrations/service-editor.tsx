@@ -89,7 +89,12 @@ import {
 import { AddToDashboardsSheet } from "@/components/dashboard/add-to-dashboards-sheet";
 import { BazarrLinksCard } from "@/components/settings/bazarr-links-card";
 import { InstanceIssueBannersCard } from "@/components/settings/instance-issue-banners-card";
-import { DefaultSegments } from "@/components/settings/default-segments";
+import {
+  BOOL_OVERRIDE_OPTIONS,
+  DefaultSegments,
+  fromBoolOverride,
+  toBoolOverride,
+} from "@/components/settings/default-segments";
 
 const RPC_PATH_INVALID_MESSAGE =
   "XML-RPC path must be a path like /xmlrpc, not a full URL, with no spaces or query string.";
@@ -1284,12 +1289,6 @@ export function ServiceEditor({
   );
 }
 
-const NOTIFY_OPTIONS: readonly { value: "inherit" | "on" | "off"; label: string }[] = [
-  { value: "inherit", label: "Default" },
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
-];
-
 // Per-instance notification overrides. For each notification category that
 // applies to this kind (see CATEGORIES_FOR_KIND), Default | On | Off decides
 // whether to defer to the global toggle or force on/off for this specific
@@ -1321,24 +1320,16 @@ function InstanceNotificationsCard({
         </Text>
       ) : null}
       {categories.map((cat) => {
-        const override = overrideMap?.[cat];
-        const value: "inherit" | "on" | "off" =
-          override === undefined ? "inherit" : override ? "on" : "off";
-        const globalOn = notif[cat];
         return (
           <DefaultSegments
             key={cat}
             label={CATEGORY_LABELS[cat]}
-            defaultLabel={globalOn ? "On" : "Off"}
-            value={value}
+            defaultLabel={notif[cat] ? "On" : "Off"}
+            value={toBoolOverride(overrideMap?.[cat])}
             disabled={masterOff}
-            options={NOTIFY_OPTIONS}
+            options={BOOL_OVERRIDE_OPTIONS}
             onChange={(next) =>
-              setOverride(
-                instanceId,
-                cat satisfies NotifCategory,
-                next === "inherit" ? "inherit" : next === "on",
-              )
+              setOverride(instanceId, cat satisfies NotifCategory, fromBoolOverride(next))
             }
           />
         );

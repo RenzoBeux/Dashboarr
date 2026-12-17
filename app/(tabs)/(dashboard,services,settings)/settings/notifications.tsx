@@ -6,17 +6,10 @@ import { BackendStatusPill } from "@/components/ui/backend-status-pill";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsToggleRow } from "@/components/settings/settings-toggle-row";
-import { DefaultSegments } from "@/components/settings/default-segments";
+import { BANNER_MODE_OPTIONS, DefaultSegments } from "@/components/settings/default-segments";
 import { hiddenChecksSummary, useHiddenCheckGroups } from "@/hooks/use-hidden-check-groups";
-import type { IssueBannerMode } from "@/lib/config-types";
 import { useConfigStore } from "@/store/config-store";
 import { isWebSlotPending, useBackendStore } from "@/store/backend-store";
-
-const BANNER_MODES: readonly { value: IssueBannerMode; label: string }[] = [
-  { value: "banner", label: "Banner" },
-  { value: "icon", label: "Icon" },
-  { value: "off", label: "Off" },
-];
 
 export default function NotificationsSettingsScreen() {
   const notifEnabled = useConfigStore((s) => s.notificationSettings.enabled);
@@ -138,14 +131,14 @@ export default function NotificationsSettingsScreen() {
         <DefaultSegments
           inset
           label="Health issues"
-          options={BANNER_MODES}
+          options={BANNER_MODE_OPTIONS}
           value={issueBanners.health}
           onChange={(v) => setIssueBannerSetting("health", v)}
         />
         <DefaultSegments
           inset
           label="Queue issues"
-          options={BANNER_MODES}
+          options={BANNER_MODE_OPTIONS}
           value={issueBanners.queue}
           onChange={(v) => setIssueBannerSetting("queue", v)}
         />

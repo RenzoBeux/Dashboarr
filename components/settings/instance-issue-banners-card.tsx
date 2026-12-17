@@ -1,6 +1,13 @@
 import { Text, View } from "react-native";
 import { Card } from "@/components/ui/card";
-import { DefaultSegments } from "@/components/settings/default-segments";
+import type { SegmentOption } from "@/components/ui/segmented-control";
+import {
+  BANNER_MODE_OPTIONS,
+  BOOL_OVERRIDE_OPTIONS,
+  DefaultSegments,
+  fromBoolOverride,
+  toBoolOverride,
+} from "@/components/settings/default-segments";
 import { HiddenCheckRow } from "@/components/settings/hidden-check-row";
 import { useHiddenCheckGroups } from "@/hooks/use-hidden-check-groups";
 import type { ServiceId } from "@/lib/constants";
@@ -17,25 +24,14 @@ const KINDS_FOR: Partial<Record<ServiceId, IssueBannerKind[]>> = {
   bindery: ["queue"],
 };
 
-const MODE_NAME: Record<IssueBannerMode, string> = { banner: "Banner", icon: "Icon", off: "Off" };
 const KIND_LABEL: Record<IssueBannerKind, string> = {
   health: "Health issues",
   queue: "Queue issues",
 };
 
-type ModeChoice = IssueBannerMode | "inherit";
-const MODE_OPTIONS: readonly { value: ModeChoice; label: string }[] = [
+const MODE_OPTIONS: readonly SegmentOption<IssueBannerMode | "inherit">[] = [
   { value: "inherit", label: "Default" },
-  { value: "banner", label: "Banner" },
-  { value: "icon", label: "Icon" },
-  { value: "off", label: "Off" },
-];
-
-type BoolChoice = "inherit" | "on" | "off";
-const BOOL_OPTIONS: readonly { value: BoolChoice; label: string }[] = [
-  { value: "inherit", label: "Default" },
-  { value: "on", label: "On" },
-  { value: "off", label: "Off" },
+  ...BANNER_MODE_OPTIONS,
 ];
 
 /**
@@ -58,7 +54,6 @@ export function InstanceIssueBannersCard({
 
   const override = settings.perInstance?.[instanceId];
   const hidden = groups[0]?.checks ?? [];
-  const warnOverride = override?.warningsAsIcon;
 
   return (
     <Card className="gap-4 mb-4">
@@ -70,7 +65,7 @@ export function InstanceIssueBannersCard({
         <DefaultSegments
           key={kind}
           label={KIND_LABEL[kind]}
-          defaultLabel={MODE_NAME[settings[kind]]}
+          defaultLabel={BANNER_MODE_OPTIONS.find((o) => o.value === settings[kind])?.label}
           options={MODE_OPTIONS}
           value={override?.[kind] ?? "inherit"}
           onChange={(v) => setOverride(instanceId, kind, v)}
@@ -81,9 +76,9 @@ export function InstanceIssueBannersCard({
         label="Warnings as an icon only"
         description="Errors still get a banner"
         defaultLabel={settings.warningsAsIcon ? "On" : "Off"}
-        options={BOOL_OPTIONS}
-        value={warnOverride === undefined ? "inherit" : warnOverride ? "on" : "off"}
-        onChange={(v) => setOverride(instanceId, "warningsAsIcon", v === "inherit" ? "inherit" : v === "on")}
+        options={BOOL_OVERRIDE_OPTIONS}
+        value={toBoolOverride(override?.warningsAsIcon)}
+        onChange={(v) => setOverride(instanceId, "warningsAsIcon", fromBoolOverride(v))}
       />
 
       {kinds.includes("health") ? (

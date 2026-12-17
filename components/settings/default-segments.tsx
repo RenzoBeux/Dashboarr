@@ -1,6 +1,30 @@
 import { Text, View } from "react-native";
+import type { IssueBannerMode } from "@/lib/config-types";
 import { lightHaptic } from "@/lib/haptics";
 import { SegmentedControl, type SegmentOption } from "@/components/ui/segmented-control";
+
+export type BoolOverride = "inherit" | "on" | "off";
+
+/** Segments for a per-instance override of an on/off setting. */
+export const BOOL_OVERRIDE_OPTIONS: readonly SegmentOption<BoolOverride>[] = [
+  { value: "inherit", label: "Default" },
+  { value: "on", label: "On" },
+  { value: "off", label: "Off" },
+];
+
+export function toBoolOverride(value: boolean | undefined): BoolOverride {
+  return value === undefined ? "inherit" : value ? "on" : "off";
+}
+
+export function fromBoolOverride(value: BoolOverride): boolean | "inherit" {
+  return value === "inherit" ? value : value === "on";
+}
+
+export const BANNER_MODE_OPTIONS: readonly SegmentOption<IssueBannerMode>[] = [
+  { value: "banner", label: "Banner" },
+  { value: "icon", label: "Icon" },
+  { value: "off", label: "Off" },
+];
 
 /**
  * A labelled segmented setting. With `defaultLabel` it is a per-instance

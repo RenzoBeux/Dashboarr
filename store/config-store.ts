@@ -478,6 +478,30 @@ type ConfigStore = ConfigState & ConfigActions;
 // live in lib/config-defaults.ts (pure) so the backend's web editor can build
 // a blank configuration with the same shapes.
 
+// Per-instance maps are stored as undefined instead of empty.
+function withoutInstance<T>(
+  map: Record<string, T>,
+  instanceId: string,
+): Record<string, T> | undefined {
+  const { [instanceId]: _drop, ...rest } = map;
+  return Object.keys(rest).length === 0 ? undefined : rest;
+}
+
+/** Writes one key of an instance's overrides; "inherit" clears it. */
+function withInstanceOverride<T extends object, K extends keyof T>(
+  map: Record<string, T> | undefined,
+  instanceId: string,
+  key: K,
+  value: T[K] | "inherit",
+): Record<string, T> | undefined {
+  const entry = { ...map?.[instanceId] } as T;
+  if (value === "inherit") delete entry[key];
+  else entry[key] = value as T[K];
+  return Object.keys(entry).length === 0
+    ? withoutInstance(map ?? {}, instanceId)
+    : { ...map, [instanceId]: entry };
+}
+
 function defaultActiveInstance(
   instances: Record<ServiceId, ServiceInstance[]>,
 ): Record<ServiceId, string | null> {
@@ -1742,17 +1766,15 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       // v42: same for the muted-category map.
       let notificationSettings = state.notificationSettings;
       if (notificationSettings.perInstance?.[instanceId] !== undefined) {
-        const { [instanceId]: _drop, ...rest } = notificationSettings.perInstance;
         notificationSettings = {
           ...notificationSettings,
-          perInstance: Object.keys(rest).length === 0 ? undefined : rest,
+          perInstance: withoutInstance(notificationSettings.perInstance, instanceId),
         };
       }
       if (notificationSettings.qbtMutedCategories?.[instanceId] !== undefined) {
-        const { [instanceId]: _drop, ...rest } = notificationSettings.qbtMutedCategories;
         notificationSettings = {
           ...notificationSettings,
-          qbtMutedCategories: Object.keys(rest).length === 0 ? undefined : rest,
+          qbtMutedCategories: withoutInstance(notificationSettings.qbtMutedCategories, instanceId),
         };
       }
       if (!state.demoMode && notificationSettings !== state.notificationSettings) {
@@ -1761,10 +1783,9 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       // v66: same for the issue banner overrides.
       let issueBanners = state.issueBanners;
       if (issueBanners.perInstance?.[instanceId] !== undefined) {
-        const { [instanceId]: _drop, ...rest } = issueBanners.perInstance;
         issueBanners = {
           ...issueBanners,
-          perInstance: Object.keys(rest).length === 0 ? undefined : rest,
+          perInstance: withoutInstance(issueBanners.perInstance, instanceId),
         };
         if (!state.demoMode) setJSON(STORAGE_KEYS.issueBanners, issueBanners);
       }
@@ -2693,21 +2714,9 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
   setInstanceNotificationOverride: (instanceId, category, value) => {
     const current = get().notificationSettings;
-    const map = { ...(current.perInstance ?? {}) };
-    const entry = { ...(map[instanceId] ?? {}) };
-    if (value === "inherit") {
-      delete entry[category];
-    } else {
-      entry[category] = value;
-    }
-    if (Object.keys(entry).length === 0) {
-      delete map[instanceId];
-    } else {
-      map[instanceId] = entry;
-    }
     const next: NotificationSettings = {
       ...current,
-      perInstance: Object.keys(map).length === 0 ? undefined : map,
+      perInstance: withInstanceOverride(current.perInstance, instanceId, category, value),
     };
     // Demo instance ids are not saved, so their overrides stay in memory.
     if (!get().demoMode) setJSON(STORAGE_KEYS.notificationSettings, next);
@@ -2739,21 +2748,9 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
   setInstanceIssueBannerOverride: (instanceId, key, value) => {
     const current = get().issueBanners;
-    const map = { ...(current.perInstance ?? {}) };
-    const entry: IssueBannerOverride = { ...(map[instanceId] ?? {}) };
-    if (value === "inherit") {
-      delete entry[key];
-    } else {
-      entry[key] = value;
-    }
-    if (Object.keys(entry).length === 0) {
-      delete map[instanceId];
-    } else {
-      map[instanceId] = entry;
-    }
     const next: IssueBannerSettings = {
       ...current,
-      perInstance: Object.keys(map).length === 0 ? undefined : map,
+      perInstance: withInstanceOverride(current.perInstance, instanceId, key, value),
     };
     // Demo instance ids are not saved, so their overrides stay in memory.
     if (!get().demoMode) setJSON(STORAGE_KEYS.issueBanners, next);
