@@ -23,6 +23,7 @@ import { lightHaptic } from "@/lib/haptics";
 import { MoviesView } from "@/components/radarr/movies-view";
 import { TvView } from "@/components/sonarr/tv-view";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { ScreenQueries } from "@/components/navigation/screen-queries";
 
 type LibrarySection = "movies" | "tv";
 
@@ -91,10 +92,11 @@ export default function LibraryScreen() {
 }
 
 // Fixed segmented control + a native horizontal paging ScrollView. Both views
-// stay mounted (no remount/refetch on switch); only the pages scroll, so the
-// control and safe area never move. A native paging ScrollView (rather than a
-// custom pan) is used so it direction-locks cleanly against the poster lists'
-// own vertical scrolling. A one-time coachmark teaches the swipe.
+// stay mounted (no remount on switch), but only the visible one polls. Only the
+// pages scroll, so the control and safe area never move. A native paging
+// ScrollView (rather than a custom pan) is used so it direction-locks cleanly
+// against the poster lists' own vertical scrolling. A one-time coachmark teaches
+// the swipe.
 function LibraryPager({
   sections,
   activeSection,
@@ -215,7 +217,9 @@ function LibraryPager({
         >
           {sections.map((s) => (
             <View key={s} style={{ width, height: pageHeight }}>
-              {s === "movies" ? <MoviesView embedded /> : <TvView embedded />}
+              <ScreenQueries visible={s === activeSection}>
+                {s === "movies" ? <MoviesView embedded /> : <TvView embedded />}
+              </ScreenQueries>
             </View>
           ))}
         </Animated.ScrollView>

@@ -152,16 +152,24 @@ export async function readSabQueueSnapshot(
 }
 
 /**
- * Whether a newer read of a page tells the same story as the snapshot: the
+ * Whether a newer read of a window tells the same story as the snapshot: the
  * same jobs at the same positions, and nothing arrived, left or changed state
  * anywhere else. Progress, ETAs and speed don't count.
  */
-export function sabPageAgrees(snapshot: SabQueueSnapshot, queue: SabQueue, page: number): boolean {
+export function sabWindowAgrees(
+  snapshot: SabQueueSnapshot,
+  queue: SabQueue,
+  start: number,
+  limit: number,
+): boolean {
   if (sabQueueSignature(queue) !== snapshot.signature) return false;
-  const start = page * SAB_QUEUE_PAGE_SIZE;
-  const held = snapshot.slots.slice(start, start + SAB_QUEUE_PAGE_SIZE);
+  const held = snapshot.slots.slice(start, start + limit);
   const received = queue.slots ?? [];
   return received.length === held.length && received.every((s, i) => s.nzo_id === held[i].nzo_id);
+}
+
+export function sabPageAgrees(snapshot: SabQueueSnapshot, queue: SabQueue, page: number): boolean {
+  return sabWindowAgrees(snapshot, queue, page * SAB_QUEUE_PAGE_SIZE, SAB_QUEUE_PAGE_SIZE);
 }
 
 // The read the jobs' order (each slot's `index`) comes from: the whole-queue
@@ -264,6 +272,11 @@ export function mergeSabQueue(
 }
 
 const ACTIVE_STATUSES = new Set(["Downloading", "Fetching", "Queued"]);
+
+export function isSabSlotActive(slot: SabQueueSlot, paused: boolean): boolean {
+  return slot.priority === "Force" || (!paused && ACTIVE_STATUSES.has(slot.status));
+}
+
 const MEBI = 1024 * 1024;
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -298,9 +311,7 @@ export function withSabQueueEtas(slots: SabQueueSlot[], header: SabQueue): SabQu
   const bps = (parseFloat(header.kbpersec) || 0) * 1024;
   let running = 0;
   return slots.map((slot) => {
-    const active =
-      slot.priority === "Force" || (!header.paused && ACTIVE_STATUSES.has(slot.status));
-    if (!active) return { ...slot, timeleft: "0:00:00" };
+    if (!isSabSlotActive(slot, header.paused)) return { ...slot, timeleft: "0:00:00" };
     running += (parseFloat(slot.mbleft) || 0) * MEBI;
     return { ...slot, timeleft: formatSabTimeLeft(running, bps) };
   });

@@ -1,9 +1,17 @@
 import { Platform } from "react-native";
 import { buildUrl, HttpError, resolveReachableUrl } from "@/lib/http-client";
 import { useConfigStore } from "@/store/config-store";
-import { SERVICE_DEFAULTS } from "@/lib/constants";
+import { isYoungerThan } from "@/lib/utils";
+import { POLLING_INTERVALS, SERVICE_DEFAULTS } from "@/lib/constants";
 import { getDemoResponse } from "@/lib/demo-data";
 import { registerSessionReset } from "@/lib/session-registry";
+import {
+  changedHashes,
+  isBusy,
+  matchesStateCounts,
+  mergeTorrents,
+  type DelugeStateCounts,
+} from "@/lib/deluge-list";
 import type {
   TorrentGlobalStats,
   TorrentStatus,
@@ -43,8 +51,8 @@ const NATIVE_JAR_SENTINEL = "__native_cookie_jar__";
 
 interface SessionEntry {
   cookie: string | null;
-  // Whether deluge-web is known to be attached to a deluged daemon. Reset on
-  // any code-2, because deluge-web can lose the daemon at any time.
+  // Whether deluge-web is known to be attached to a deluged daemon. Reset on a
+  // code 2 or an unanswered call: deluge-web can lose the daemon at any time.
   daemonReady: boolean;
   loginPromise: Promise<boolean> | null;
   daemonPromise: Promise<boolean> | null;
@@ -57,6 +65,9 @@ interface SessionEntry {
 // sliding hour anyway — so persisting it would buy nothing and leave a stale
 // secret at rest.
 const sessions = new Map<string, SessionEntry>();
+
+// When each instance's whole torrent list, and just its states, were last read.
+const lastReads = new Map<string, { all: number; states: number }>();
 
 const REQUEST_TIMEOUT = 15000;
 
@@ -263,10 +274,16 @@ function resolveInstanceId(instanceId?: string): string {
 /**
  * Drop the cached session + daemon state for an instance (or all of them).
  * Called when the user saves new credentials so the next request re-logs in.
+ * The URL may have changed too, so the next list is read in full.
  */
 export function delugeClearSession(instanceId?: string): void {
-  if (instanceId) sessions.delete(instanceId);
-  else sessions.clear();
+  if (instanceId) {
+    sessions.delete(instanceId);
+    lastReads.delete(instanceId);
+  } else {
+    sessions.clear();
+    lastReads.clear();
+  }
 }
 registerSessionReset(delugeClearSession);
 
@@ -510,7 +527,12 @@ async function delugeRpc<T>(
       if (needsDaemon) await ensureDaemon(id);
       return await rawCall<T>(id, method, params);
     } catch (err) {
-      if (!(err instanceof DelugeRpcError)) throw err;
+      if (!(err instanceof DelugeRpcError)) {
+        // Once deluged went away, deluge-web may leave calls to it unanswered,
+        // which ends in our timeout. Check the connection before the next call.
+        if (needsDaemon) entryFor(id).daemonReady = false;
+        throw err;
+      }
 
       // Session expired (or the server restarted and forgot it): re-login.
       // Dropping the whole entry also clears daemonReady, so the retry redoes
@@ -626,15 +648,104 @@ function mapTorrentDict(dict: Record<string, RawTorrent> | null): UnifiedTorrent
 }
 
 // --- List ---
-export async function getDelugeTorrents(
-  instanceId?: string,
+async function readTorrents(
+  filter: Record<string, string | string[]>,
+  instanceId: string,
 ): Promise<UnifiedTorrent[]> {
   const res = await delugeRpc<Record<string, RawTorrent> | null>(
     "core.get_torrents_status",
-    [{}, LIST_FIELDS],
+    [filter, LIST_FIELDS],
     instanceId,
   );
   return mapTorrentDict(res);
+}
+
+/** The whole library, about 0.5 KB per torrent. */
+export async function getDelugeTorrents(
+  instanceId?: string,
+): Promise<UnifiedTorrent[]> {
+  const id = resolveInstanceId(instanceId);
+  // Noted before the request, so a session cleared meanwhile still counts as unread.
+  // A pause or resume sent just before can be missing from the answer, so the next
+  // poll compares the states.
+  lastReads.set(id, { all: Date.now(), states: 0 });
+  try {
+    return await readTorrents({}, id);
+  } catch (err) {
+    lastReads.delete(id);
+    throw err;
+  }
+}
+
+// Below this, one full answer is cheaper than several small ones.
+const SMALL_LIBRARY = 100;
+// The counts can't show two changes that cancel out (one torrent removed, another
+// added in the same state), so the states are compared at least this often.
+const STATES_MAX_AGE_MS = 60_000;
+
+/**
+ * Bring a list read earlier up to date: re-read what is transferring or about to
+ * change, then let Deluge's count per state tell whether anything else did.
+ *
+ * Not Deluge's own `diff` argument: all clients of deluge-web share one daemon
+ * session, so they would swallow each other's changes.
+ */
+export async function refreshDelugeTorrents(
+  list: UnifiedTorrent[] | undefined,
+  instanceId?: string,
+): Promise<UnifiedTorrent[]> {
+  const id = resolveInstanceId(instanceId);
+  const read = lastReads.get(id);
+  const now = Date.now();
+  if (
+    !list ||
+    !read ||
+    list.length <= SMALL_LIBRARY ||
+    // Label, name and folder of an idle torrent only arrive with a full read.
+    !isYoungerThan(read.all, POLLING_INTERVALS.torrentFullList, now)
+  ) {
+    return getDelugeTorrents(id);
+  }
+  const busy = list.filter(isBusy).map((t) => t.hash);
+  if (busy.length > list.length / 2) return getDelugeTorrents(id);
+
+  const [active, tree] = await Promise.all([
+    readTorrents({ state: "Active" }, id),
+    // The second argument leaves out the tracker counts, the costly part.
+    delugeRpc<{ state?: DelugeStateCounts } | null>(
+      "core.get_filter_tree",
+      [true, ["tracker_host"]],
+      id,
+    ),
+  ]);
+  let torrents = mergeTorrents(list, active);
+
+  const seen = new Set(active.map((t) => t.hash));
+  const rest = busy.filter((hash) => !seen.has(hash));
+  if (rest.length > 0) {
+    torrents = mergeTorrents(torrents, await readTorrents({ id: rest }, id), rest);
+  }
+  if (
+    matchesStateCounts(torrents, tree?.state) &&
+    isYoungerThan(read.states, STATES_MAX_AGE_MS, now)
+  ) {
+    return torrents;
+  }
+
+  const states =
+    (await delugeRpc<Record<string, { state?: string }> | null>(
+      "core.get_torrents_status",
+      [{}, ["state"]],
+      id,
+    )) ?? {};
+  torrents = torrents.filter((t) => t.hash in states);
+  const changed = changedHashes(torrents, states);
+  if (changed.length > list.length / 2) return getDelugeTorrents(id);
+  if (changed.length > 0) {
+    torrents = mergeTorrents(torrents, await readTorrents({ id: changed }, id), changed);
+  }
+  read.states = now;
+  return torrents;
 }
 
 // --- Detail (files + trackers + per-torrent share limits) ---

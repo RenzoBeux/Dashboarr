@@ -2,6 +2,7 @@ import { md5 } from "@noble/hashes/legacy.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { randomHex } from "@/lib/random";
+import { isYoungerThan } from "@/lib/utils";
 
 // Pure Navidrome/Subsonic helpers. No store, no http-client, no React — so
 // lib/http-client.ts can import subsonicToken/subsonicErrorMessage for its
@@ -193,6 +194,35 @@ function realTimestamp(value: string | undefined | null): string | null {
   if (value.startsWith("0001-01-01")) return null;
   const t = Date.parse(value);
   return Number.isNaN(t) ? null : value;
+}
+
+/** getArtists totals, with what is needed to tell when they are outdated. */
+export interface CachedArtistCounts {
+  counts: { artists: number; albums: number };
+  /** getScanStatus.lastScan, read just before the totals. */
+  lastScan: string | undefined;
+  loadedAt: number;
+}
+
+// Before v0.58 the artist index grows while a scan runs. Later versions only
+// change it at the end.
+const ARTIST_COUNTS_SCANNING_MAX_AGE = 60_000;
+// For what no scan reports, like a change to the account's library access.
+const ARTIST_COUNTS_IDLE_MAX_AGE = 15 * 60_000;
+
+/**
+ * Whether the getArtists totals have to be loaded again. The scanner updates
+ * lastScan as its last step, after the artist stats (scanner/scanner.go), so a
+ * new value means the totals are final.
+ */
+export function artistCountsDue(
+  cached: CachedArtistCounts,
+  scan: NavidromeScanStatus,
+  now: number,
+): boolean {
+  if (scan.lastScan !== cached.lastScan) return true;
+  const maxAge = scan.scanning ? ARTIST_COUNTS_SCANNING_MAX_AGE : ARTIST_COUNTS_IDLE_MAX_AGE;
+  return !isYoungerThan(cached.loadedAt, maxAge, now);
 }
 
 /**

@@ -14,6 +14,7 @@ import {
   resumeSabSlot,
 } from "@/services/sabnzbd-api";
 import { POLLING_INTERVALS } from "@/lib/constants";
+import { pollSabQueue } from "@/lib/sab-queue-poll";
 import { SAB_QUEUE_PAGE_SIZE } from "@/lib/sab-queue-snapshot";
 import { useSabQueueSnapshot } from "@/hooks/use-sab-queue-snapshot";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
@@ -177,7 +178,8 @@ export const sabnzbdAdapter: UsenetAdapter = {
 
   queueQueryOptions: (instanceId) => ({
     queryKey: ["sabnzbd", instanceId, "queue"],
-    queryFn: () => getSabQueue(instanceId) as Promise<unknown>,
+    queryFn: ({ client, signal }) =>
+      pollSabQueue(client, instanceId, (query) => getSabQueue(instanceId, query), signal),
     refetchInterval: POLLING_INTERVALS.activeTorrents,
     select: (raw): UsenetQueueState => queueState(raw as SabQueue),
   }),

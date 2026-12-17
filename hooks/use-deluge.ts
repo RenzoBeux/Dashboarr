@@ -3,6 +3,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryFunctionContext,
 } from "@tanstack/react-query";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
 import { POLLING_INTERVALS } from "@/lib/constants";
@@ -10,12 +11,13 @@ import {
   getDelugeGlobalStats,
   getDelugeSpeedLimits,
   getDelugeTorrent,
-  getDelugeTorrents,
   reannounceDelugeTorrents,
+  refreshDelugeTorrents,
   setDelugeShareLimits,
   setDelugeSpeedLimits,
   type DelugeSpeedLimits,
 } from "@/services/deluge-api";
+import type { UnifiedTorrent } from "@/lib/torrent-adapter";
 
 // Shared Deluge query/mutation hooks. Kept in their own module (not the
 // adapter) so the speed-limits sheet/control and the detail screen can import
@@ -39,6 +41,23 @@ export function invalidateDelugeTorrents(
 ) {
   queryClient.invalidateQueries({ queryKey: ["deluge", id, "torrents"] });
   queryClient.invalidateQueries({ queryKey: ["deluge", id, "torrent"] });
+}
+
+// The torrent list, shared by the downloads screen, the dashboard card and the
+// completion watcher. Polls update the cached list. An invalidated one (after a
+// mutation, a pull-to-refresh or a failed poll) is read in full.
+export function delugeTorrentsQuery(id: string | null | undefined) {
+  return {
+    queryKey: ["deluge", id, "torrents", "all"],
+    queryFn: ({ client, queryKey }: QueryFunctionContext) => {
+      const cached = client.getQueryState<UnifiedTorrent[]>(queryKey);
+      return refreshDelugeTorrents(
+        cached?.isInvalidated ? undefined : cached?.data,
+        id ?? undefined,
+      );
+    },
+    refetchInterval: POLLING_INTERVALS.activeTorrents,
+  };
 }
 
 export function useDelugeGlobalStats(instanceId?: string) {
@@ -106,17 +125,11 @@ export function useReannounceDelugeTorrent(instanceId?: string) {
   });
 }
 
-// Full library poll used by the completion watcher. Shares the adapter's
-// torrents query key so the downloads screen and the watcher dedupe into one
-// fetch; gated by `active` so it costs nothing at rest. Deluge's
-// core.get_torrents_status has no server-side status filter we rely on, so this
-// always fetches the whole library — the slow watcher cadence keeps that cheap
-// when the downloads screen is closed.
+// For the completion watcher, gated by `active` so it costs nothing at rest.
 export function useDelugeTorrentsForWatcher(active: boolean, instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("deluge", instanceId);
   return useQuery({
-    queryKey: ["deluge", id, "torrents", "all"],
-    queryFn: () => getDelugeTorrents(id ?? undefined),
+    ...delugeTorrentsQuery(id),
     refetchInterval: NOTIFICATION_WATCHER_INTERVAL_MS,
     enabled: active && enabled && !!id,
   });

@@ -1,12 +1,16 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import {
+  getBazarrMovieCount,
   getBazarrMovies,
   getBazarrSeriesList,
   getEpisodeHistory,
   getMovieHistory,
+  getWantedEpisodes,
 } from "@/services/bazarr-api";
+import { useCheckedList } from "@/hooks/use-checked-list";
 import { historyStreamsToPage, mergeHistoryStreams } from "@/lib/bazarr-history";
+import type { BazarrHistoryResponse } from "@/lib/types";
 
 /**
  * The Bazarr tab's data: the whole movie/series library and paged history.
@@ -14,33 +18,46 @@ import { historyStreamsToPage, mergeHistoryStreams } from "@/lib/bazarr-history"
  */
 
 const HISTORY_PAGE = 50;
-// The full library is one big request; it only changes when subtitles do.
-// The job watcher refreshes it after work started from the app, and the poll
-// catches what Bazarr does on its own (scheduled searches, new imports), at a
-// slower pace than the old 30s Wanted list since it re-reads everything.
-const LIBRARY_STALE_MS = 5 * 60_000;
-const LIBRARY_POLL_MS = 60_000;
 
 export const bazarrLibraryKey = (bazarrId: string, kind: "movies" | "series") =>
   ["bazarr", bazarrId, "library", kind] as const;
 
+// The job watcher reloads the library after work started from the app; the check
+// catches what Bazarr does on its own. The newest history entry covers every
+// subtitle added or removed. `timestamp` would change by itself ("2 hours ago").
+const historySignature = ({ data, total }: BazarrHistoryResponse) =>
+  `${total}:${data[0]?.parsed_timestamp ?? ""}`;
+
 export function useBazarrMovieLibrary(bazarrId: string | null, enabled = true) {
-  return useQuery({
+  return useCheckedList({
     queryKey: bazarrLibraryKey(bazarrId ?? "", "movies"),
     queryFn: ({ signal }) => getBazarrMovies(bazarrId!, signal),
     enabled: !!bazarrId && enabled,
-    staleTime: LIBRARY_STALE_MS,
-    refetchInterval: LIBRARY_POLL_MS,
+    // Bazarr lists a movie once it has a file, so an import raises the count.
+    readSignature: async () => {
+      const [history, count] = await Promise.all([
+        getMovieHistory(0, 1, bazarrId!),
+        getBazarrMovieCount(bazarrId!),
+      ]);
+      return `${historySignature(history)}:${count}`;
+    },
   });
 }
 
 export function useBazarrSeriesLibrary(bazarrId: string | null, enabled = true) {
-  return useQuery({
+  return useCheckedList({
     queryKey: bazarrLibraryKey(bazarrId ?? "", "series"),
     queryFn: ({ signal }) => getBazarrSeriesList(bazarrId!, signal),
     enabled: !!bazarrId && enabled,
-    staleTime: LIBRARY_STALE_MS,
-    refetchInterval: LIBRARY_POLL_MS,
+    // A new episode doesn't change the number of series, but it usually starts
+    // out without subtitles, so it raises the number of wanted episodes.
+    readSignature: async () => {
+      const [history, wanted] = await Promise.all([
+        getEpisodeHistory(0, 1, bazarrId!),
+        getWantedEpisodes(0, 1, bazarrId!),
+      ]);
+      return `${historySignature(history)}:${wanted.total}`;
+    },
   });
 }
 

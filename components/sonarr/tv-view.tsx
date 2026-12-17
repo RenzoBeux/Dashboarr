@@ -46,7 +46,7 @@ import {
 import { useSortStore, type SeriesSortKey } from "@/store/sort-store";
 import { SkeletonCardContent } from "@/components/ui/skeleton";
 import {
-  useSonarrSeries,
+  useSonarrLibrary,
   useSonarrQueue,
   useSonarrTags,
   useSonarrCalendar,
@@ -578,7 +578,7 @@ function SeriesLibrary({
     typeof MonitoredLibraryGrid
   >["contentContainerStyle"];
 }) {
-  const { data: series, isLoading, error } = useSonarrSeries();
+  const { data: series, isLoading, error } = useSonarrLibrary();
   const { data: queue } = useSonarrQueue();
   const { data: tags } = useSonarrTags();
   const router = useRouter();

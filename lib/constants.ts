@@ -319,10 +319,17 @@ export const SERVICE_DEFAULTS: Record<
 export const POLLING_INTERVALS = {
   transferSpeed: 2000,
   activeTorrents: 5000,
+  // Between two full reads of a torrent list, polls only read what changed. The
+  // full one catches what those miss, such as a label edited elsewhere.
+  torrentFullList: 5 * 60_000,
   serviceHealth: 30000,
   queue: 30000,
   calendar: 60000,
   diskSpace: 60000,
+  // A library or Wanted list on screen: how often to look for a change, and the
+  // age at which it is reloaded anyway (hooks/use-checked-list.ts).
+  libraryCheck: 60_000,
+  libraryReload: 10 * 60_000,
 } as const;
 
 // Live indexer searches (Sonarr/Radarr interactive search, Prowlarr and Jackett
