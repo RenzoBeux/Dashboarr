@@ -19,12 +19,9 @@ import type { ArrQueueAdapter, ArrQueueItem } from "@/lib/arr-queue-adapter";
  * caller's job (`buildIssueView`). With `adapter` null (Prowlarr has no queue)
  * nothing is fetched.
  */
-export function useArrQueueIssues(adapter: ArrQueueAdapter | null, instanceId?: string) {
+export function useArrQueueIssues(adapter: ArrQueueAdapter | null): ArrQueueItem[] {
   // "radarr" is only a placeholder: without an adapter the query is disabled.
-  const { instanceId: id, enabled } = useInstanceTarget(
-    adapter?.serviceId ?? "radarr",
-    instanceId,
-  );
+  const { instanceId: id, enabled } = useInstanceTarget(adapter?.serviceId ?? "radarr");
 
   const { data } = useQuery({
     queryKey: adapter ? adapter.queueQueryKey(id!) : ["no-queue"],
@@ -33,12 +30,10 @@ export function useArrQueueIssues(adapter: ArrQueueAdapter | null, instanceId?: 
     enabled: adapter != null && enabled && !!id,
   });
 
-  const issues = useMemo<ArrQueueItem[]>(() => {
+  return useMemo(() => {
     if (!adapter || !data || !id) return [];
     return adapter.toItems(data, id).filter((item) => item.severity !== null);
   }, [adapter, data, id]);
-
-  return { issues, instanceId: id };
 }
 
 /** How a stuck grab is disposed of. See ArrQueueRemoveOptions for the flags. */
@@ -59,11 +54,8 @@ const REMOVE_TOAST: Record<ArrQueueRemoveMode, string> = {
   blocklist: "Release blocklisted",
 };
 
-export function useRemoveFromArrQueue(
-  adapter: ArrQueueAdapter | null,
-  instanceId?: string,
-) {
-  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr", instanceId);
+export function useRemoveFromArrQueue(adapter: ArrQueueAdapter | null) {
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr");
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -92,11 +84,8 @@ export function useRemoveFromArrQueue(
  * async on the server, so the toast says "started" and the invalidated refetch
  * (plus the regular queue poll) is what clears the row.
  */
-export function useForceImportArrQueue(
-  adapter: ArrQueueAdapter | null,
-  instanceId?: string,
-) {
-  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr", instanceId);
+export function useForceImportArrQueue(adapter: ArrQueueAdapter | null) {
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr");
   const queryClient = useQueryClient();
 
   return useMutation({

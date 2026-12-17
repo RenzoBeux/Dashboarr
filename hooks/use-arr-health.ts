@@ -161,12 +161,9 @@ export function useTestAllForHealth() {
 // /health request per instance rather than each fetching their own.
 // `serviceId` null: the screen has no health checks (Bindery, Jackett), and
 // nothing is fetched.
-export function useArrInstanceHealth(
-  serviceId: ArrHealthServiceId | null,
-  instanceId?: string,
-) {
+export function useArrInstanceHealth(serviceId: ArrHealthServiceId | null) {
   // "radarr" is only a placeholder: without a service the query is disabled.
-  const { instanceId: id, enabled } = useInstanceTarget(serviceId ?? "radarr", instanceId);
+  const { instanceId: id, enabled } = useInstanceTarget(serviceId ?? "radarr");
   return useQuery({
     queryKey: [serviceId, id, "health"],
     queryFn: () => getArrHealth(serviceId!, id ?? undefined),

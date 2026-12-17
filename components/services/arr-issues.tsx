@@ -155,7 +155,7 @@ export function useArrIssues({
   const showRule = useIssueHideStore((s) => s.show);
 
   const { data: healthData } = useArrInstanceHealth(healthServiceId);
-  const { issues: fetchedQueue } = useArrQueueIssues(queueAdapter);
+  const fetchedQueue = useArrQueueIssues(queueAdapter);
   const removeMutation = useRemoveFromArrQueue(queueAdapter);
   const forceImportMutation = useForceImportArrQueue(queueAdapter);
 
