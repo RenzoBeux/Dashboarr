@@ -68,9 +68,8 @@ function LinksBody({ instanceId }: { instanceId: string }) {
   const anyAddress = Boolean(
     status.detection?.radarr.address || status.detection?.sonarr.address,
   );
-  // Where Bazarr connects shows on each row, so this line only reports
-  // trouble. Progress shows on the Detect button alone: a line appearing and
-  // vanishing for each read made the screen jump.
+  // Trouble only. Progress shows on the Detect button: a line that comes and
+  // goes with each read would make the screen jump.
   const statusText = status.detectError
     ? "Couldn't read Bazarr's settings. Check the connection above."
     : !status.detecting && status.detection && !anyAddress
@@ -138,7 +137,6 @@ function LinksBody({ instanceId }: { instanceId: string }) {
         }
       />
 
-      {/* Text left, button right, like the app's other text-and-button rows. */}
       <View className="flex-row items-center gap-3">
         <View className="flex-1 gap-1">
           {statusText ? (
@@ -306,8 +304,6 @@ function LinkSelect({
   };
 
   return (
-    // In the field: the instance, then where Bazarr connects to it and the
-    // Detected / Set by you badge, right-aligned before the chevron.
     <Select<string>
       label={label}
       value={value}
@@ -324,19 +320,14 @@ function LinkSelect({
 function AddressChip({ address }: { address: string }) {
   return (
     <View
-      className="flex-row items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 mr-2 ml-2"
-      style={{ maxWidth: "60%", flexShrink: 1 }}
+      className="flex-row items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 mx-2 max-w-[60%] shrink"
       accessible
       accessibilityLabel={`Bazarr connects to ${address}`}
     >
       <Icon icon={Network} size={12} color="#a1a1aa" />
-      <Text
-        className="text-zinc-400 text-xs font-mono flex-shrink"
-        numberOfLines={1}
-      >
+      <Text className="text-zinc-400 text-xs font-mono shrink" numberOfLines={1}>
         {address}
       </Text>
     </View>
   );
 }
-
