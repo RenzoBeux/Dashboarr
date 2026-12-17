@@ -15,10 +15,10 @@ export interface ScreenQueryClient {
  * Only the intervals stop. The queries stay mounted, so the data on screen is
  * never garbage collected, and invalidations, pull-to-refresh and first loads
  * work as they do on a visible screen. Back in focus, a query whose interval
- * has passed is fetched at once. One without an interval (a whole Radarr
- * library) is left alone, however stale. Queries created through another client
- * (the root watchers, the visible screen) keep their own interval, even on the
- * same key.
+ * has passed is fetched at once. One without an interval (a lookup in a whole
+ * Radarr library) is left alone, however stale. Queries created through another
+ * client (the root watchers, the visible screen) keep their own interval, even
+ * on the same key.
  */
 export function createScreenQueryClient(
   parent: QueryClient,

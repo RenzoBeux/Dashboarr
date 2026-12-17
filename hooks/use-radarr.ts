@@ -11,6 +11,7 @@ import {
   getHistory,
   getMovieHistory,
   getAllWantedMissing,
+  getWantedMissing,
   getCalendar,
   searchMovies,
   addMovie,
@@ -26,6 +27,7 @@ import {
   getReleasesForMovie,
   grabRadarrRelease,
 } from "@/services/radarr-api";
+import { getArrHistorySignature } from "@/services/arr-signature";
 import { toast, toastError } from "@/components/ui/toast";
 import type { RadarrMovie } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
@@ -35,6 +37,7 @@ import { DISK_RESCAN_RECHECK_MS } from "@/lib/arr-filesystem";
 import { describeGrabFailure } from "@/lib/download-client-error";
 import { getDateOffset } from "@/lib/utils";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
+import { useCheckedList } from "@/hooks/use-checked-list";
 import { useArrTags } from "@/hooks/use-arr-tags";
 
 // Per-instance cache keying: every hook accepts an optional `instanceId`. When
@@ -54,6 +57,17 @@ export function useRadarrMovies(instanceId?: string, active = true, staleTime?: 
     // Spread, not `staleTime: undefined`, which would override the client's
     // default for every other caller.
     ...(staleTime !== undefined && { staleTime }),
+  });
+}
+
+// The same list for the Library view, which keeps it up to date on screen.
+export function useRadarrLibrary(instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("radarr", instanceId);
+  return useCheckedList({
+    queryKey: ["radarr", id, "movies"],
+    queryFn: () => getMovies(id ?? undefined),
+    enabled: enabled && !!id,
+    readSignature: () => getArrHistorySignature("radarr", id ?? undefined),
   });
 }
 
@@ -144,11 +158,12 @@ export function useRadarrHistory(instanceId?: string, active = true) {
 // versa), collapsing the grid to a single poster.
 export function useWantedMissing(instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("radarr", instanceId);
-  return useQuery({
+  return useCheckedList({
     queryKey: ["radarr", id, "wanted", "all"],
     queryFn: () => getAllWantedMissing(id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
     enabled: enabled && !!id,
+    // Unlike the history, the count also moves with titles added or unmonitored.
+    readSignature: async () => (await getWantedMissing(1, 1, id ?? undefined)).totalRecords,
   });
 }
 

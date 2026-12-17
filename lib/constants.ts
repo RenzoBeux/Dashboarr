@@ -326,6 +326,10 @@ export const POLLING_INTERVALS = {
   queue: 30000,
   calendar: 60000,
   diskSpace: 60000,
+  // A library or Wanted list on screen: how often to look for a change, and the
+  // age at which it is reloaded anyway (hooks/use-checked-list.ts).
+  libraryCheck: 60_000,
+  libraryReload: 10 * 60_000,
 } as const;
 
 // Live indexer searches (Sonarr/Radarr interactive search, Prowlarr and Jackett

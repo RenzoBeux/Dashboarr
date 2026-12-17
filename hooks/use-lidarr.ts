@@ -12,6 +12,7 @@ import {
   getTracks,
   getQueue,
   getAllWantedMissing,
+  getWantedMissing,
   searchArtists,
   addArtist,
   deleteArtist,
@@ -26,10 +27,12 @@ import {
   getMetadataProfiles,
   getRootFolders,
 } from "@/services/lidarr-api";
+import { getArrHistorySignature } from "@/services/arr-signature";
 import { toast, toastError } from "@/components/ui/toast";
 import type { LidarrArtist, LidarrAlbum } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
+import { useCheckedList } from "@/hooks/use-checked-list";
 import { useArrTags } from "@/hooks/use-arr-tags";
 
 // Per-instance cache keying: every hook accepts an optional `instanceId`. When
@@ -42,6 +45,17 @@ export function useLidarrArtists(instanceId?: string) {
     queryKey: ["lidarr", id, "artists"],
     queryFn: () => getArtists(id ?? undefined),
     enabled: enabled && !!id,
+  });
+}
+
+// The same list for the Library view, which keeps it up to date on screen.
+export function useLidarrLibrary(instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("lidarr", instanceId);
+  return useCheckedList({
+    queryKey: ["lidarr", id, "artists"],
+    queryFn: () => getArtists(id ?? undefined),
+    enabled: enabled && !!id,
+    readSignature: () => getArrHistorySignature("lidarr", id ?? undefined),
   });
 }
 
@@ -99,11 +113,12 @@ export function useLidarrQueue(instanceId?: string) {
 // — sharing a key would let its 1-record badge fetch clobber the full list.
 export function useLidarrWantedMissing(instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("lidarr", instanceId);
-  return useQuery({
+  return useCheckedList({
     queryKey: ["lidarr", id, "wanted", "all"],
     queryFn: () => getAllWantedMissing(id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
     enabled: enabled && !!id,
+    // See useWantedMissing in use-radarr.ts.
+    readSignature: async () => (await getWantedMissing(1, 1, id ?? undefined)).totalRecords,
   });
 }
 
@@ -290,6 +305,11 @@ export function useToggleAlbumMonitored(instanceId?: string) {
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "album", albumId] });
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "albums", artistId] });
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "wanted"] });
+      // The artist's track counts: see useToggleEpisodeMonitored in use-sonarr.ts.
+      queryClient.invalidateQueries({
+        queryKey: ["lidarr", id, "artists"],
+        refetchType: "none",
+      });
     },
   });
 }

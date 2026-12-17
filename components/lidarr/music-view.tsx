@@ -37,7 +37,7 @@ import { useSortStore, SORT_DEFAULTS, type ArtistsSortKey } from "@/store/sort-s
 import { SkeletonCardContent } from "@/components/ui/skeleton";
 import { ICON } from "@/lib/constants";
 import {
-  useLidarrArtists,
+  useLidarrLibrary,
   useLidarrQueue,
   useLidarrTags,
   useLidarrWantedMissing,
@@ -456,7 +456,7 @@ function ArtistLibrary({
   refreshControl: React.ReactElement<RefreshControlProps>;
   contentContainerStyle: React.ComponentProps<typeof MonitoredLibraryGrid>["contentContainerStyle"];
 }) {
-  const { data: artists, isLoading, error } = useLidarrArtists();
+  const { data: artists, isLoading, error } = useLidarrLibrary();
   const { data: queue } = useLidarrQueue();
   const { data: tags } = useLidarrTags();
   const router = useRouter();

@@ -4,6 +4,7 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 jest.mock("@/services/radarr-api", () => ({ deleteMovie: jest.fn(async () => {}) }));
+jest.mock("@/services/arr-signature", () => ({}));
 jest.mock("@/hooks/use-instance-target", () => ({
   useInstanceTarget: (_kind: string, instanceId: string) => ({ instanceId, enabled: true }),
 }));
