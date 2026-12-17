@@ -28,19 +28,25 @@ const cookies = createCookieSessionCache();
 // A restore may reuse this id with other settings.
 registerSessionReset(cookies.clearIfUsed);
 
-// React Native puts no limit of its own on a request, so one a busy qBittorrent
-// never answers would hold its connection, and the poll behind it, forever.
+// fetch has no time limit of its own, so a request a busy qBittorrent never
+// finishes would hold its connection, and the poll behind it, forever.
 // Reads only: a delete or an upload may rightly take long, and aborting it
 // wouldn't undo it.
 const READ_TIMEOUT_MS = 30_000;
 // Logins and the health check.
 const PROBE_TIMEOUT_MS = 15_000;
 
-async function fetchWithin(ms: number, url: string, init: RequestInit): Promise<Response> {
+/** `read` takes what it needs from the answer, body included, within the limit. */
+async function fetchWithin<T>(
+  ms: number,
+  url: string,
+  init: RequestInit,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await read(await fetch(url, { ...init, signal: controller.signal }));
   } finally {
     clearTimeout(timer);
   }
@@ -81,25 +87,27 @@ export async function qbLogin(instanceId?: string): Promise<boolean> {
   headers.set("Content-Type", "application/x-www-form-urlencoded");
 
   const url = buildUrl(baseUrl, apiBase, "/auth/login");
-  const response = await cookies.login(id, session, url, () =>
-    fetchWithin(PROBE_TIMEOUT_MS, url, {
-      method: "POST",
-      headers,
-      body: `username=${encodeURIComponent(secrets.username ?? "")}&password=${encodeURIComponent(secrets.password ?? "")}`,
-    }),
-  );
-
-  if (!response.ok) return false;
-
   // qBittorrent 5.2.0+ replies 204 No Content (empty body) on a successful
   // login — changelog "WEBAPI: Send 204 when WebAPI response contains no
   // data". Older builds reply 200 with body "Ok."; a rejected login replies
   // 200 with "Fails.". Treat 204 as success and only validate the body on a
   // 200 so newer servers stop being misread as auth failures.
-  if (response.status !== 204) {
-    const text = await response.text();
-    if (text.trim() !== "Ok.") return false;
-  }
+  const isLoggedIn = async (response: Response) =>
+    response.ok && (response.status === 204 || (await response.text()).trim() === "Ok.");
+
+  const login = await cookies.login(id, session, url, () =>
+    fetchWithin(
+      PROBE_TIMEOUT_MS,
+      url,
+      {
+        method: "POST",
+        headers,
+        body: `username=${encodeURIComponent(secrets.username ?? "")}&password=${encodeURIComponent(secrets.password ?? "")}`,
+      },
+      async (response) => ({ ok: await isLoggedIn(response), headers: response.headers }),
+    ),
+  );
+  if (!login.ok) return false;
 
   // Try to extract the SID so we can attach it as a Cookie header. If we
   // can't read Set-Cookie (iOS always strips it; Android usually does because
@@ -107,7 +115,7 @@ export async function qbLogin(instanceId?: string): Promise<boolean> {
   // and will auto-attach it on subsequent requests — record a sentinel so
   // ensureAuth() knows we've authenticated.
   if (Platform.OS !== "ios") {
-    const setCookieHeader = response.headers.get("set-cookie");
+    const setCookieHeader = login.headers.get("set-cookie");
     const match = setCookieHeader?.match(/SID=([^;]+)/);
     if (match?.[1]) return cookies.storeCookie(id, session, match[1]);
   }
@@ -180,8 +188,6 @@ async function qbRequest<T>(
   readTimeout = READ_TIMEOUT_MS,
 ): Promise<T> {
   const id = resolveQbInstanceId(instanceId);
-  const send = (url: string, init: RequestInit) =>
-    (init.method ?? "GET") === "GET" ? fetchWithin(readTimeout, url, init) : fetch(url, init);
   // Bound before the settings are read, like the login.
   const session = cookies.session(id);
   const store = useConfigStore.getState();
@@ -218,27 +224,35 @@ async function qbRequest<T>(
     applyCookie(headers, await cookies.cookieForRequest(id, session));
   }
 
-  const response = await send(buildUrl(baseUrl, apiBase, path), {
-    ...options,
-    headers,
-    ...(apiKey ? { credentials: "omit" } : {}),
-  });
+  const send = () => {
+    const url = buildUrl(baseUrl, apiBase, path);
+    const init: RequestInit = {
+      ...options,
+      headers,
+      ...(apiKey ? { credentials: "omit" } : {}),
+    };
+    const read = async (response: Response) => ({
+      status: response.status,
+      ok: response.ok,
+      body: response.ok ? await parseQbResponse<T>(response) : undefined,
+    });
+    return (options?.method ?? "GET") === "GET"
+      ? fetchWithin(readTimeout, url, init, read)
+      : fetch(url, init).then(read);
+  };
+
+  let answer = await send();
 
   // Re-authenticate if session expired
-  if (!apiKey && response.status === 403) {
+  if (!apiKey && answer.status === 403) {
     await cookies.dropCookie(id, session);
     await ensureAuth(id);
     applyCookie(headers, await cookies.cookieForRequest(id, session));
-    const retry = await send(buildUrl(baseUrl, apiBase, path), {
-      ...options,
-      headers,
-    });
-    if (!retry.ok) throw new QbHttpError(retry.status);
-    return parseQbResponse<T>(retry);
+    answer = await send();
   }
 
-  if (!response.ok) throw new QbHttpError(response.status);
-  return parseQbResponse<T>(response);
+  if (!answer.ok) throw new QbHttpError(answer.status);
+  return answer.body as T;
 }
 
 /**
