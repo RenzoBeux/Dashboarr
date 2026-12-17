@@ -23,6 +23,7 @@ import type {
   IssueBannerOverride,
   IssueBannerSettings,
 } from "@/lib/config-types";
+import { DEFAULT_ISSUE_BANNER_SETTINGS } from "@/lib/config-defaults";
 import { isValidWeekStart } from "@/lib/week-start-values";
 import { NOTIF_CATEGORIES } from "@/lib/notification-categories";
 import { isValidAppTheme } from "@/lib/app-themes";
@@ -501,24 +502,29 @@ function isIssueBannerMode(v: unknown): v is IssueBannerMode {
   return typeof v === "string" && (ISSUE_BANNER_MODES as readonly string[]).includes(v);
 }
 
+// Only the valid keys.
+function coerceIssueBannerOverride(v: Record<string, unknown>): IssueBannerOverride {
+  const out: IssueBannerOverride = {};
+  if (isIssueBannerMode(v.health)) out.health = v.health;
+  if (isIssueBannerMode(v.queue)) out.queue = v.queue;
+  if (typeof v.warningsAsIcon === "boolean") out.warningsAsIcon = v.warningsAsIcon;
+  return out;
+}
+
 // v66. A mode this app doesn't know (a newer app's) falls back to the default
 // instead of rejecting the whole backup, like an unknown notification key.
 export function coerceIssueBannerSettings(v: unknown): IssueBannerSettings | null {
   if (!isPlainObject(v)) return null;
   const out: IssueBannerSettings = {
-    health: isIssueBannerMode(v.health) ? v.health : "banner",
-    queue: isIssueBannerMode(v.queue) ? v.queue : "banner",
-    warningsAsIcon: v.warningsAsIcon === true,
+    ...DEFAULT_ISSUE_BANNER_SETTINGS,
+    ...coerceIssueBannerOverride(v),
   };
   if (v.perInstance !== undefined) {
     if (!isPlainObject(v.perInstance)) return null;
     const perInstance: Record<string, IssueBannerOverride> = {};
     for (const [instanceId, raw] of Object.entries(v.perInstance)) {
       if (!isPlainObject(raw)) continue;
-      const entry: IssueBannerOverride = {};
-      if (isIssueBannerMode(raw.health)) entry.health = raw.health;
-      if (isIssueBannerMode(raw.queue)) entry.queue = raw.queue;
-      if (typeof raw.warningsAsIcon === "boolean") entry.warningsAsIcon = raw.warningsAsIcon;
+      const entry = coerceIssueBannerOverride(raw);
       if (Object.keys(entry).length > 0) perInstance[instanceId] = entry;
     }
     if (Object.keys(perInstance).length > 0) out.perInstance = perInstance;

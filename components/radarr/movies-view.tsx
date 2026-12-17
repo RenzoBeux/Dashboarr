@@ -238,7 +238,6 @@ export const MoviesView = memo(function MoviesView({
   const issues = useArrIssues({
     healthServiceId: "radarr",
     queueAdapter: radarrArrQueueAdapter,
-    serviceName: "Radarr",
     scroll,
   });
 

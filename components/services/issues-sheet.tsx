@@ -16,20 +16,19 @@ import type { ArrHealthIssue, ArrHealthServiceId } from "@/services/arr-health";
 
 export type IssuesTab = "all" | "health" | "queue";
 
-type Row =
-  | { kind: "health"; issue: ArrHealthIssue; hidden: boolean; error: boolean }
-  | { kind: "queue"; item: ArrQueueItem; hidden: boolean; error: boolean };
+export type IssueRowTarget =
+  | { type: "check"; issue: ArrHealthIssue }
+  | { type: "queueItem"; item: ArrQueueItem };
+
+type Row = IssueRowTarget & { hidden: boolean };
 
 /**
  * Everything wrong on one *arr instance: its health checks and its stuck
- * grabs, with All / Health / Queue chips when it has both. A banner opens its
- * own tab, the header's issues icon opens All. All lists errors first, and
- * issues hidden on this phone last.
+ * grabs, with All / Health / Queue chips when it has both. All lists errors
+ * first, and issues hidden on this phone last.
  *
- * A modal-flow step: a queue action leads to its confirmation, so it wires
- * `onClosed` and is only ever opened through the flow. The menu of a row
- * ("Hide…", "Actions…") opens inside this modal, so the list stays open behind
- * it.
+ * A modal-flow step, so only open it through the flow. A row's menu ("Hide…",
+ * "Actions…") opens inside this modal, so the list stays open behind it.
  */
 export function IssuesSheet({
   visible,
@@ -41,11 +40,9 @@ export function IssuesSheet({
   health,
   queue,
   menu,
-  onHideCheck,
-  onShowCheck,
+  onHide,
+  onShow,
   onQueueActions,
-  onHideQueueItem,
-  onShowQueueItem,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -69,43 +66,30 @@ export function IssuesSheet({
     subtitle?: string;
     actions: ActionSheetAction[];
   };
-  onHideCheck: (issue: ArrHealthIssue) => void;
-  onShowCheck: (issue: ArrHealthIssue) => void;
+  // Opens the hide menu.
+  onHide: (target: IssueRowTarget) => void;
+  onShow: (target: IssueRowTarget) => void;
   onQueueActions: (item: ArrQueueItem) => void;
-  onHideQueueItem: (item: ArrQueueItem) => void;
-  onShowQueueItem: (item: ArrQueueItem) => void;
 }) {
   const handleDismiss = useModalClosed(visible, onClosed);
   const scrollPadding = useSheetBottomPadding(16);
   const { rowProps, panel } = useHealthTestAll(visible);
 
-  const healthRows: Row[] = health
-    ? [
-        ...health.shown.map((issue) => ({
-          kind: "health" as const,
-          issue,
-          hidden: false,
-          error: healthSeverity(issue) === "error",
-        })),
-        ...health.hidden.map((issue) => ({
-          kind: "health" as const,
-          issue,
-          hidden: true,
-          error: healthSeverity(issue) === "error",
-        })),
-      ]
-    : [];
-  const queueRow = (item: ArrQueueItem, hidden: boolean): Row => ({
-    kind: "queue",
+  const checkRow = (hidden: boolean) => (issue: ArrHealthIssue): Row => ({
+    type: "check",
+    issue,
+    hidden,
+  });
+  const queueRow = (hidden: boolean) => (item: ArrQueueItem): Row => ({
+    type: "queueItem",
     item,
     hidden,
-    error: item.severity === "error",
   });
-  const queueRows: Row[] = queue
-    ? [
-        ...queue.shown.map((item) => queueRow(item, false)),
-        ...queue.hidden.map((item) => queueRow(item, true)),
-      ]
+  const healthRows = health
+    ? [...health.shown.map(checkRow(false)), ...health.hidden.map(checkRow(true))]
+    : [];
+  const queueRows = queue
+    ? [...queue.shown.map(queueRow(false)), ...queue.hidden.map(queueRow(true))]
     : [];
 
   const both = health != null && queue != null;
@@ -115,11 +99,8 @@ export function IssuesSheet({
       ? healthRows
       : current === "queue"
         ? queueRows
-        : // Errors first, then warnings; hidden ones last. sort() is stable,
-          // so each group keeps the service's own order.
-          [...healthRows, ...queueRows].sort(
-            (a, b) => rank(a) - rank(b),
-          );
+        : // sort() is stable, so each group keeps the service's own order.
+          [...healthRows, ...queueRows].sort((a, b) => rank(a) - rank(b));
 
   const title = both
     ? `${serviceName} Issues`
@@ -189,13 +170,13 @@ export function IssuesSheet({
             ) : null}
 
             {rows.map((row, idx) =>
-              row.kind === "health" ? (
+              row.type === "check" ? (
                 <HealthIssueRow
                   key={`h:${row.issue.source}:${idx}`}
                   issue={row.issue}
                   hidden={row.hidden}
-                  onHide={() => onHideCheck(row.issue)}
-                  onShow={() => onShowCheck(row.issue)}
+                  onHide={() => onHide(row)}
+                  onShow={() => onShow(row)}
                   {...rowProps(health!.serviceId, health!.instanceId, row.issue.source)}
                 />
               ) : (
@@ -204,8 +185,8 @@ export function IssuesSheet({
                   item={row.item}
                   hidden={row.hidden}
                   onActions={() => onQueueActions(row.item)}
-                  onHide={() => onHideQueueItem(row.item)}
-                  onShow={() => onShowQueueItem(row.item)}
+                  onHide={() => onHide(row)}
+                  onShow={() => onShow(row)}
                 />
               ),
             )}
@@ -223,5 +204,6 @@ export function IssuesSheet({
 
 function rank(row: Row): number {
   if (row.hidden) return 2;
-  return row.error ? 0 : 1;
+  const severity = row.type === "check" ? healthSeverity(row.issue) : row.item.severity;
+  return severity === "error" ? 0 : 1;
 }

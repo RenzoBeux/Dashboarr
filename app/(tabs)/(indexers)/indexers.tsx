@@ -153,7 +153,6 @@ function IndexersScreenInner() {
   const issues = useArrIssues({
     // Only Prowlarr has health checks; Jackett and NZBHydra2 have none.
     healthServiceId: config.healthBanner ?? null,
-    serviceName: SERVICE_DEFAULTS[activeSource].name,
     scroll,
     headerVariant: "plain",
   });

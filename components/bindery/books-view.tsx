@@ -179,7 +179,6 @@ export const BooksView = memo(function BooksView({
   // Queue issues only: Bindery exposes no *arr-style health-check array.
   const issues = useArrIssues({
     queueAdapter: binderyArrQueueAdapter,
-    serviceName: "Bindery",
     scroll,
     headerVariant: "plain",
   });

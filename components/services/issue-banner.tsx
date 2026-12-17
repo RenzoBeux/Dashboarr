@@ -29,7 +29,6 @@ export function IssueBanner({
   onPress,
   onHide,
   onHideMenu,
-  className = "",
 }: {
   label: string;
   severity: IssueSeverity;
@@ -38,7 +37,6 @@ export function IssueBanner({
   onHide: () => void;
   // Press and hold: the three hide choices.
   onHideMenu: () => void;
-  className?: string;
 }) {
   const isError = severity === "error";
   const uiScale = useUiScale();
@@ -83,7 +81,7 @@ export function IssueBanner({
 
   return (
     <GestureDetector gesture={pan}>
-      <Animated.View style={style} className={className}>
+      <Animated.View style={style}>
         <View className={`flex-row items-center rounded-xl border ${tone}`}>
           <Pressable
             onPress={() => {

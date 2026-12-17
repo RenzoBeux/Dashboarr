@@ -53,18 +53,6 @@ export function queueIssueSeverity(
   return null;
 }
 
-/** Worst severity in a list, or null when nothing is wrong. */
-export function worstQueueSeverity(
-  items: readonly { severity?: ArrQueueSeverity | null }[],
-): ArrQueueSeverity | null {
-  let worst: ArrQueueSeverity | null = null;
-  for (const item of items) {
-    if (item.severity === "error") return "error";
-    if (item.severity === "warning") worst = "warning";
-  }
-  return worst;
-}
-
 /**
  * Short human label for the row/pill, derived from where the grab is stuck.
  * `importPending` is the interesting one: on its own it just means "waiting for

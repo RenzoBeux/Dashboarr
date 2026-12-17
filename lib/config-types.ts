@@ -322,17 +322,16 @@ export interface NotificationSettings {
 export type IssueBannerMode = "banner" | "icon" | "off";
 export type IssueBannerKind = "health" | "queue";
 
-export interface IssueBannerOverride {
-  health?: IssueBannerMode;
-  queue?: IssueBannerMode;
-  warningsAsIcon?: boolean;
-}
-
-export interface IssueBannerSettings {
+export interface IssueBannerDisplay {
   health: IssueBannerMode;
   queue: IssueBannerMode;
   // Warnings go to the header icon; errors still get a banner.
   warningsAsIcon: boolean;
+}
+
+export type IssueBannerOverride = Partial<IssueBannerDisplay>;
+
+export interface IssueBannerSettings extends IssueBannerDisplay {
   // Per-instance overrides; a missing key follows the global value.
   perInstance?: Record<string, IssueBannerOverride>;
 }

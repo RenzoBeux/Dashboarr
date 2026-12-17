@@ -11,21 +11,20 @@ const ICON_COLOR = { error: "#f87171", warning: "#fbbf24", muted: "#a1a1aa" } as
 const BADGE_BG = { error: "bg-red-600", warning: "bg-amber-600", muted: "bg-zinc-500" } as const;
 
 /**
- * The header's issues icon: everything not on screen as a banner (hidden, set
- * to show as an icon, or scrolled away), with a count. Red or amber while it
- * holds any open issue; grey once all it holds are health checks hidden one
- * by one.
+ * The header's issues icon, counting everything not on screen as a banner
+ * (hidden, set to show as an icon, or scrolled away). Red or amber while it
+ * holds any open issue, grey once all of them were hidden one by one.
  * `toolbar` matches LibraryToolbar's square buttons, `plain` the bare icon
  * buttons of the Lidarr, Bindery and Prowlarr headers.
  */
 export function IssuesHeaderButton({
   state,
   onPress,
-  variant = "toolbar",
+  variant,
 }: {
   state: HeaderIconState;
   onPress: () => void;
-  variant?: "toolbar" | "plain";
+  variant: "toolbar" | "plain";
 }) {
   const label =
     state.count === 1 ? "1 issue not shown as a banner" : `${state.count} issues not shown as banners`;

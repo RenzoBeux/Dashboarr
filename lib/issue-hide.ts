@@ -1,21 +1,19 @@
 import type {
+  IssueBannerDisplay,
   IssueBannerKind,
   IssueBannerMode,
   IssueBannerSettings,
 } from "@/lib/config-types";
 
 // Where the health and queue issues of an *arr screen show, and what hiding one
-// means. Pure: the persisted rules live in store/issue-hide-store.ts and the
-// screen wiring in hooks/use-issue-banners.ts.
-//
-// One hide menu everywhere: a whole banner, a single health check and a single
-// stuck grab offer the same three choices, and hiding takes the item out of the
-// banners only. It stays listed, and counted, under the header's issues icon.
+// means. Pure: the saved rules live in store/issue-hide-store.ts, the screen
+// wiring in components/services/arr-issues.tsx. Hiding only takes an issue out
+// of the banners: it stays listed, and counted, under the header's issues icon.
 
 export type IssueSeverity = "warning" | "error";
 
 // "change": until an issue appears that wasn't there when it was hidden.
-// "day": for 24 hours. "always": until shown again in settings.
+// "day": for 24 hours. "always": until shown again.
 export type HideChoice = "change" | "day" | "always";
 
 export type HideRule =
@@ -26,22 +24,25 @@ export type HideRule =
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
-// What identifies an issue for "until something changes". A message or a
-// severity that changes counts as a new issue, so an amber warning that turns
-// red brings its banner back.
-export function healthIssueKey(issue: {
+interface HealthLike {
   source: string;
   type: string;
   message: string;
-}): string {
-  return `${issue.source}|${issue.type}|${issue.message}`;
 }
 
-export function queueIssueKey(item: {
+interface QueueLike {
   id: number;
   severity: IssueSeverity | null;
   statusLabel: string;
-}): string {
+}
+
+// Identifies an issue for a "change" rule. A new message or severity counts as
+// a new issue, so a warning that turns into an error brings its banner back.
+export function healthIssueKey(issue: HealthLike): string {
+  return `${issue.source}|${issue.type}|${issue.message}`;
+}
+
+export function queueIssueKey(item: QueueLike): string {
   return `${item.id}|${item.severity ?? ""}|${item.statusLabel}`;
 }
 
@@ -73,11 +74,7 @@ export function makeHideRule(
   return { until: "change", keys: [...new Set(keys)] };
 }
 
-/**
- * Whether a rule still hides the issues currently reported under `keys`.
- * A "change" rule holds while every current key was already known when it was
- * set; an issue that clears doesn't lift it, a new one does.
- */
+/** Whether a rule still hides the issues currently reported under `keys`. */
 export function isHideActive(
   rule: HideRule | undefined,
   keys: readonly string[],
@@ -95,17 +92,11 @@ export function isHideExpired(rule: HideRule, now: number): boolean {
   return typeof rule.until === "number" && now >= rule.until;
 }
 
-export interface ResolvedIssueSettings {
-  health: IssueBannerMode;
-  queue: IssueBannerMode;
-  warningsAsIcon: boolean;
-}
-
 /** The global settings with one instance's overrides applied. */
 export function resolveIssueSettings(
   settings: IssueBannerSettings,
   instanceId: string | null | undefined,
-): ResolvedIssueSettings {
+): IssueBannerDisplay {
   const o = instanceId ? settings.perInstance?.[instanceId] : undefined;
   return {
     health: o?.health ?? settings.health,
@@ -114,91 +105,52 @@ export function resolveIssueSettings(
   };
 }
 
-export type IssuePlacement = "banner" | "icon" | "off";
-
 /**
- * Where one kind's issues go. "off" drops them from the screen entirely,
- * header icon included. Hidden, set to Icon, or a warning while "warnings as an
- * icon only" is on: the header icon.
+ * Where one kind's issues go: the header icon when the banner is hidden or set
+ * to Icon, or for a warning while "warnings as an icon only" is on.
  */
 export function issuePlacement(args: {
-  mode: IssueBannerMode;
+  mode: Exclude<IssueBannerMode, "off">;
   warningsAsIcon: boolean;
   severity: IssueSeverity;
   hidden: boolean;
-}): IssuePlacement {
-  if (args.mode === "off") return "off";
+}): "banner" | "icon" {
   if (args.mode === "icon" || args.hidden) return "icon";
   if (args.warningsAsIcon && args.severity === "warning") return "icon";
   return "banner";
 }
 
-export interface HeaderIconEntry {
-  count: number;
-  severity: IssueSeverity;
-  // Issues hidden one by one. Everything else under the icon is still
-  // open: a closed banner, a kind set to Icon, banners scrolled out of view.
-  acknowledged: boolean;
-}
-
+/** A number of issues under the header icon, and the icon as a whole. */
 export interface HeaderIconState {
   count: number;
-  // "muted" (grey) once everything in it was hidden one by one.
+  // "muted" (grey): hidden one by one. Everything else is still open: a closed
+  // banner, a kind set to Icon, banners scrolled out of view.
   tone: IssueSeverity | "muted";
 }
 
+/** Adds the entries up, with the worst tone. null when there are none. */
 export function headerIconState(
-  entries: readonly HeaderIconEntry[],
+  entries: readonly HeaderIconState[],
 ): HeaderIconState | null {
-  let count = 0;
-  let tone: HeaderIconState["tone"] = "muted";
-  for (const e of entries) {
-    if (e.count <= 0) continue;
-    count += e.count;
-    if (e.acknowledged) continue;
-    if (e.severity === "error") tone = "error";
-    else if (tone === "muted") tone = "warning";
-  }
-  return count > 0 ? { count, tone } : null;
+  if (entries.length === 0) return null;
+  const tones = entries.map((e) => e.tone);
+  return {
+    count: entries.reduce((n, e) => n + e.count, 0),
+    tone: (["error", "warning"] as const).find((t) => tones.includes(t)) ?? "muted",
+  };
 }
 
 // --- One screen's issues -----------------------------------------------------
-
-interface HealthLike {
-  source: string;
-  type: string;
-  message: string;
-}
-
-interface QueueLike {
-  id: number;
-  severity: IssueSeverity | null;
-  statusLabel: string;
-}
 
 export function healthSeverity(issue: { type: string }): IssueSeverity {
   return issue.type === "error" ? "error" : "warning";
 }
 
-function worst(severities: readonly IssueSeverity[]): IssueSeverity {
-  return severities.includes("error") ? "error" : "warning";
-}
-
 export interface IssueGroupView<T> {
-  kind: IssueBannerKind;
-  // Everything reported, for the sheet.
-  all: T[];
-  // Not hidden one by one.
   shown: T[];
   // Hidden one by one.
-  hiddenOne: T[];
-  // Where `shown` goes. null when nothing is shown.
-  placement: IssuePlacement | null;
-  severity: IssueSeverity | null;
-  hiddenSeverities: IssueSeverity[];
-  // The banner itself was hidden (not set to Icon in settings).
-  bannerHidden: boolean;
-  // Keys of `shown`, for a "until something changes" hide.
+  hidden: T[];
+  // Keys of `shown`, for a "change" rule.
   keys: string[];
 }
 
@@ -207,73 +159,64 @@ export interface IssueView<H extends HealthLike, Q extends QueueLike> {
   queue: IssueGroupView<Q> | null;
   // In display order: health, then queue.
   banners: { kind: IssueBannerKind; count: number; severity: IssueSeverity }[];
-  // Everything already under the header icon. Banners scrolled out of view are
-  // added by the screen, which knows the scroll position.
-  iconEntries: HeaderIconEntry[];
+  // Already under the header icon. The screen adds banners scrolled out of view.
+  iconEntries: HeaderIconState[];
 }
 
 /**
  * Sorts one screen's health and queue issues into banners and the header
  * icon, from the settings and the hide rules. `health`/`queue` are null where
  * the screen has no such list (Bindery has no health checks, Prowlarr no
- * queue).
+ * queue). A kind set to Off comes back as null too.
  */
 export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: {
   instanceId: string | null;
-  settings: ResolvedIssueSettings;
+  settings: IssueBannerDisplay;
   rules: Record<string, HideRule>;
   now: number;
   health: H[] | null;
   queue: Q[] | null;
 }): IssueView<H, Q> {
   const { instanceId, settings, rules, now } = args;
+  const banners: IssueView<H, Q>["banners"] = [];
+  const iconEntries: HeaderIconState[] = [];
+  const isHidden = (id: (instance: string) => string, keys: string[]) =>
+    instanceId != null && isHideActive(rules[id(instanceId)], keys, now);
 
   const group = <T,>(
     kind: IssueBannerKind,
     all: T[],
     keyOf: (t: T) => string,
     severityOf: (t: T) => IssueSeverity,
-    hiddenOne: (t: T, all: T[]) => boolean,
-  ): IssueGroupView<T> => {
-    const hidden = all.filter((t) => hiddenOne(t, all));
+    isHiddenOne: (t: T) => boolean,
+  ): IssueGroupView<T> | null => {
+    const mode = settings[kind];
+    if (mode === "off") return null;
+    const hidden = all.filter(isHiddenOne);
     const shown = all.filter((t) => !hidden.includes(t));
     const keys = shown.map(keyOf);
-    const bannerHidden =
-      instanceId != null && shown.length > 0
-        ? isHideActive(rules[bannerRuleId(instanceId, kind)], keys, now)
-        : false;
-    const severity = shown.length > 0 ? worst(shown.map(severityOf)) : null;
-    return {
-      kind,
-      all,
-      shown,
-      hiddenOne: hidden,
-      placement: severity
-        ? issuePlacement({
-            mode: settings[kind],
-            warningsAsIcon: settings.warningsAsIcon,
-            severity,
-            hidden: bannerHidden,
-          })
-        : null,
-      severity,
-      hiddenSeverities: hidden.map(severityOf),
-      bannerHidden,
-      keys,
-    };
+    if (shown.length > 0) {
+      const severity = shown.some((t) => severityOf(t) === "error") ? "error" : "warning";
+      const placement = issuePlacement({
+        mode,
+        warningsAsIcon: settings.warningsAsIcon,
+        severity,
+        hidden: isHidden((id) => bannerRuleId(id, kind), keys),
+      });
+      if (placement === "banner") banners.push({ kind, count: shown.length, severity });
+      else iconEntries.push({ count: shown.length, tone: severity });
+    }
+    if (hidden.length > 0) iconEntries.push({ count: hidden.length, tone: "muted" });
+    return { shown, hidden, keys };
   };
 
-  const health = args.health
-    ? group(
-        "health",
-        args.health.filter((i) => i.type !== "ok"),
-        healthIssueKey,
-        healthSeverity,
-        (issue, all) => {
-          if (instanceId == null) return false;
-          const sameSource = all.filter((i) => i.source === issue.source).map(healthIssueKey);
-          return isHideActive(rules[checkRuleId(instanceId, issue.source)], sameSource, now);
-        },
+  const healthIssues = args.health?.filter((i) => i.type !== "ok");
+  const health = healthIssues
+    ? group("health", healthIssues, healthIssueKey, healthSeverity, ({ source }) =>
+        isHidden(
+          (id) => checkRuleId(id, source),
+          healthIssues.filter((i) => i.source === source).map(healthIssueKey),
+        ),
       )
     : null;
   const queue = args.queue
@@ -282,33 +225,9 @@ export function buildIssueView<H extends HealthLike, Q extends QueueLike>(args: 
         args.queue.filter((i) => i.severity !== null),
         queueIssueKey,
         (i) => i.severity ?? "warning",
-        (item) =>
-          instanceId != null &&
-          isHideActive(rules[queueItemRuleId(instanceId, item.id)], [queueIssueKey(item)], now),
+        (item) => isHidden((id) => queueItemRuleId(id, item.id), [queueIssueKey(item)]),
       )
     : null;
-
-  const banners: IssueView<H, Q>["banners"] = [];
-  const iconEntries: HeaderIconEntry[] = [];
-  for (const g of [health, queue] as (IssueGroupView<HealthLike | QueueLike> | null)[]) {
-    if (!g) continue;
-    // "Off" takes the kind off the screen, issues hidden one by one too.
-    if (settings[g.kind] === "off") continue;
-    if (g.placement === "banner" && g.severity) {
-      banners.push({ kind: g.kind, count: g.shown.length, severity: g.severity });
-    } else if (g.placement === "icon" && g.severity) {
-      // Closing the banner (or setting the kind to Icon) only moves the issues
-      // here; they are still open, so they keep the icon red or amber.
-      iconEntries.push({ count: g.shown.length, severity: g.severity, acknowledged: false });
-    }
-    if (g.hiddenOne.length > 0) {
-      iconEntries.push({
-        count: g.hiddenOne.length,
-        severity: worst(g.hiddenSeverities),
-        acknowledged: true,
-      });
-    }
-  }
 
   return { health, queue, banners, iconEntries };
 }

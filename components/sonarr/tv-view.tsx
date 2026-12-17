@@ -250,7 +250,6 @@ export const TvView = memo(function TvView({
   const issues = useArrIssues({
     healthServiceId: "sonarr",
     queueAdapter: sonarrArrQueueAdapter,
-    serviceName: "Sonarr",
     scroll,
   });
 

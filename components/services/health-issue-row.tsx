@@ -45,9 +45,8 @@ export function useHealthTestAll(visible: boolean) {
 
   const rowProps = (serviceId: ArrHealthServiceId | null, instanceId: string, source: string) => {
     const target = serviceId != null ? testAllTargetForHealthSource(serviceId, source) : null;
-    if (!target || !serviceId) return { canTest: false, testing: false, onTestAll: undefined };
+    if (!target || !serviceId) return { testing: false };
     return {
-      canTest: true,
       testing:
         testAll.isPending &&
         testAll.variables?.instanceId === instanceId &&
@@ -85,7 +84,6 @@ export function useHealthTestAll(visible: boolean) {
 /** One *arr health check: plain name, message, and its actions. */
 export function HealthIssueRow({
   issue,
-  canTest,
   testing,
   onTestAll,
   hidden = false,
@@ -93,8 +91,8 @@ export function HealthIssueRow({
   onShow,
 }: {
   issue: ArrHealthIssue;
-  canTest: boolean;
   testing: boolean;
+  // Only for checks with something to test.
   onTestAll?: () => void;
   // Hidden from the banner on this phone; listed last with "Show again".
   hidden?: boolean;
@@ -122,9 +120,9 @@ export function HealthIssueRow({
       <View className="flex-1 gap-1">
         <IssueRowTitle title={healthCheckName(issue.source)} hidden={hidden} />
         <Text className="text-zinc-400 text-sm">{issue.message}</Text>
-        {canTest || issue.wikiUrl || hideAction ? (
+        {onTestAll || issue.wikiUrl || hideAction ? (
           <View className="flex-row flex-wrap items-center gap-x-4 gap-y-2 mt-1">
-            {canTest && onTestAll ? (
+            {onTestAll ? (
               <IssueRowAction
                 icon={TestTube}
                 indicator={

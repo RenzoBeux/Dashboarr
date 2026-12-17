@@ -17,11 +17,11 @@ import { ConfirmModal, type ConfirmTone } from "@/components/common/confirm-moda
 import { toast, toastWithAction } from "@/components/ui/toast";
 import { IssueBanner } from "@/components/services/issue-banner";
 import { IssuesHeaderButton } from "@/components/services/issues-header-button";
-import { IssuesSheet, type IssuesTab } from "@/components/services/issues-sheet";
+import { IssuesSheet, type IssueRowTarget, type IssuesTab } from "@/components/services/issues-sheet";
 import type { ScreenScroll } from "@/components/common/screen-scroll";
 import { useModalFlow } from "@/hooks/use-modal-flow";
 import { useArrInstanceHealth } from "@/hooks/use-arr-health";
-import { useInstanceTarget } from "@/hooks/use-instance-target";
+import { useTargetInstance } from "@/hooks/use-instance-target";
 import {
   useArrQueueIssues,
   useForceImportArrQueue,
@@ -29,6 +29,7 @@ import {
   type ArrQueueRemoveMode,
 } from "@/hooks/use-arr-queue-issues";
 import { healthCheckName } from "@/lib/arr-health-names";
+import { SERVICE_DEFAULTS } from "@/lib/constants";
 import { lightHaptic } from "@/lib/haptics";
 import {
   bannerRuleId,
@@ -40,12 +41,11 @@ import {
   queueIssueKey,
   queueItemRuleId,
   resolveIssueSettings,
-  type HeaderIconEntry,
   type HideChoice,
 } from "@/lib/issue-hide";
 import type { IssueBannerKind } from "@/lib/config-types";
 import type { ArrQueueAdapter, ArrQueueItem } from "@/lib/arr-queue-adapter";
-import type { ArrHealthIssue, ArrHealthServiceId } from "@/services/arr-health";
+import type { ArrHealthServiceId } from "@/services/arr-health";
 import { useConfigStore } from "@/store/config-store";
 import { useIssueHideStore } from "@/store/issue-hide-store";
 
@@ -58,15 +58,11 @@ interface PendingAction {
   mode: QueueActionMode;
 }
 
-// What the hide menu acts on: a whole banner (held on the screen), or one health
-// check or stuck grab ("Hide…" in the issues sheet). Same menu for all.
+// What the hide menu acts on: a whole banner, or one row of the issues sheet.
 type BannerTarget = { type: "banner"; kind: IssueBannerKind };
-type RowTarget =
-  | { type: "check"; issue: ArrHealthIssue }
-  | { type: "queueItem"; item: ArrQueueItem };
-type HideTarget = BannerTarget | RowTarget;
+type HideTarget = BannerTarget | IssueRowTarget;
 // The menu open inside the issues sheet.
-type RowMenu = { menu: "hide"; target: RowTarget } | { menu: "actions"; item: ArrQueueItem };
+type RowMenu = { menu: "hide"; target: IssueRowTarget } | { menu: "actions"; item: ArrQueueItem };
 
 // Confirm-dialog copy per action. "Blocklist" here means *arr marks the grab as
 // failed so the release is never picked up again; the search variant
@@ -115,21 +111,11 @@ const ACTION_COPY: Record<
   },
 };
 
-const KIND_WORDS: Record<IssueBannerKind, [string, string]> = {
-  health: ["health issue", "health issues"],
-  queue: ["queue issue", "queue issues"],
-};
-
-function countLabel(kind: IssueBannerKind, count: number): string {
-  const [one, many] = KIND_WORDS[kind];
-  return count === 1 ? `1 ${one}` : `${count} ${many}`;
-}
-
-function rowName(target: RowTarget): string {
+function rowName(target: IssueRowTarget): string {
   return target.type === "check" ? healthCheckName(target.issue.source) : target.item.title;
 }
 
-function describeRow(target: RowTarget, instanceId: string): { id: string; name: string } {
+function describeRow(target: IssueRowTarget, instanceId: string): { id: string; name: string } {
   return {
     id:
       target.type === "check"
@@ -140,22 +126,16 @@ function describeRow(target: RowTarget, instanceId: string): { id: string; name:
 }
 
 /**
- * The health checks and stuck grabs of an *arr screen's active instance:
- * slim banners (tap for the list, ×/swipe to hide, hold for the hide choices),
- * the header's issues icon for everything not shown as a banner, the issues
- * sheet, and the queue actions behind it. Settings › Notifications › Issue
- * banners (and each instance's override) decide what gets a banner; the hide
- * rules (store/issue-hide-store.ts) what the user put away.
+ * The health checks and stuck grabs of an *arr screen's active instance: slim
+ * banners, the header's issues icon for everything not shown as one, the issues
+ * sheet, and the queue actions behind it.
  *
- * The screen places `banners` where the old banners were (in the list header),
- * `headerButton` among its header actions, and `modals` outside the list so
- * they stay mounted (#83). The whole modal chain runs through one
- * useModalFlow, per CLAUDE.md.
+ * The screen places `banners` in its list header, `headerButton` among its
+ * header actions, and `modals` outside the list so they stay mounted (#83).
  */
 export function useArrIssues({
   healthServiceId = null,
   queueAdapter = null,
-  serviceName,
   scroll,
   headerVariant = "toolbar",
 }: {
@@ -163,9 +143,8 @@ export function useArrIssues({
   healthServiceId?: ArrHealthServiceId | null;
   // null where it has no queue (Prowlarr).
   queueAdapter?: ArrQueueAdapter | null;
-  serviceName: string;
   // For counting banners scrolled out of view under the header icon.
-  scroll?: ScreenScroll;
+  scroll: ScreenScroll;
   headerVariant?: "toolbar" | "plain";
 }) {
   const router = useRouter();
@@ -176,19 +155,17 @@ export function useArrIssues({
   const showRule = useIssueHideStore((s) => s.show);
 
   const { data: healthData } = useArrInstanceHealth(healthServiceId);
-  const { instanceId: healthInstanceId } = useInstanceTarget(healthServiceId ?? "radarr");
-  const { issues: fetchedQueue, instanceId: queueInstanceId } = useArrQueueIssues(queueAdapter);
+  const { issues: fetchedQueue } = useArrQueueIssues(queueAdapter);
   const removeMutation = useRemoveFromArrQueue(queueAdapter);
   const forceImportMutation = useForceImportArrQueue(queueAdapter);
 
   // Health and queue come from the same service on a screen.
-  const instanceId = healthServiceId ? healthInstanceId : queueInstanceId;
-  const kindId = healthServiceId ?? queueAdapter?.serviceId ?? null;
-  const instanceName = useConfigStore((s) =>
-    kindId && instanceId
-      ? (s.serviceInstances[kindId]?.find((i) => i.id === instanceId)?.name ?? serviceName)
-      : serviceName,
-  );
+  const serviceId = healthServiceId ?? queueAdapter?.serviceId;
+  const activeInstance = useTargetInstance(serviceId ?? "radarr");
+  const instance = serviceId ? activeInstance : undefined;
+  const instanceId = instance?.id ?? null;
+  const serviceName = serviceId ? SERVICE_DEFAULTS[serviceId].name : "";
+  const instanceName = instance?.name ?? serviceName;
 
   // Queue ids already removed on the service but still in the cached response
   // until the invalidated refetch lands. Without this the list reopens with the
@@ -208,16 +185,14 @@ export function useArrIssues({
     [fetchedQueue, removedIds],
   );
 
-  const resolved = resolveIssueSettings(settings, instanceId);
   const now = Date.now();
   const view = buildIssueView({
     instanceId,
-    settings: resolved,
+    settings: resolveIssueSettings(settings, instanceId),
     rules,
     now,
-    // A kind set to Off is treated like one the screen doesn't have.
-    health: healthServiceId && resolved.health !== "off" ? (healthData ?? []) : null,
-    queue: queueAdapter && resolved.queue !== "off" ? queueIssues : null,
+    health: healthServiceId ? (healthData ?? []) : null,
+    queue: queueAdapter ? queueIssues : null,
   });
 
   // An "until something changes" rule is done once its check shows again.
@@ -257,8 +232,8 @@ export function useArrIssues({
     if (target.type === "banner") {
       const kind = target.kind;
       if (choice === "always") {
-        // Settings are the one place that says "never a banner": set this
-        // instance to Icon instead of keeping a rule of our own.
+        // Settings are the one place that says "never a banner", so this sets
+        // the instance to Icon instead of keeping a hide rule.
         const previous = settings.perInstance?.[instanceId]?.[kind] ?? "inherit";
         setOverride(instanceId, kind, "icon");
         toastWithAction(
@@ -268,15 +243,14 @@ export function useArrIssues({
         return;
       }
       // No toast: closing a banner is minor, and it comes back on its own.
-      const group = kind === "health" ? view.health : view.queue;
-      hideRule(bannerRuleId(instanceId, kind), makeHideRule(choice, group?.keys ?? [], now));
+      hideRule(bannerRuleId(instanceId, kind), makeHideRule(choice, view[kind]?.keys ?? [], now));
       return;
     }
     const { id, name } = describeRow(target, instanceId);
     const keys =
       target.type === "queueItem"
         ? [queueIssueKey(target.item)]
-        : (view.health?.all ?? [])
+        : (view.health?.shown ?? [])
             .filter((i) => i.source === target.issue.source)
             .map(healthIssueKey);
     hideRule(id, makeHideRule(choice, keys, now));
@@ -290,7 +264,7 @@ export function useArrIssues({
     );
   };
 
-  const showRow = (target: RowTarget) => {
+  const showRow = (target: IssueRowTarget) => {
     if (!instanceId) return;
     const { id, name } = describeRow(target, instanceId);
     showRule(id);
@@ -302,7 +276,7 @@ export function useArrIssues({
   ): { title: string; subtitle: string; actions: ActionSheetAction[] } => ({
     title:
       target.type === "banner"
-        ? `Hide the ${KIND_WORDS[target.kind][1]} banner`
+        ? `Hide the ${target.kind} issues banner`
         : `Hide “${rowName(target)}”`,
     subtitle: "Still listed under the issues icon.",
     actions: [
@@ -335,7 +309,10 @@ export function useArrIssues({
 
   const sheetItem = rowMenu.content?.menu === "actions" ? rowMenu.content.item : null;
   const pending = flow.payload("confirmAction");
-  const queueName = queueAdapter?.displayName ?? serviceName;
+  const copy = pending && ACTION_COPY[pending.mode];
+  const confirm = (mode: QueueActionMode) => () => {
+    if (sheetItem) flow.open("confirmAction", { item: sheetItem, mode });
+  };
 
   const queueActions: ActionSheetAction[] =
     sheetItem && queueAdapter
@@ -347,8 +324,7 @@ export function useArrIssues({
                 {
                   label: "Force import",
                   icon: <Icon icon={FolderInput} size={18} color="#34d399" />,
-                  onPress: () =>
-                    flow.open("confirmAction", { item: sheetItem, mode: "forceImport" as const }),
+                  onPress: confirm("forceImport"),
                 },
               ]
             : []),
@@ -367,12 +343,11 @@ export function useArrIssues({
                         service: queueAdapter.serviceId,
                         downloadId: sheetItem.downloadId!,
                         title: sheetItem.releaseTitle,
-                        ...(queueInstanceId ? { instanceId: queueInstanceId } : {}),
+                        ...(instanceId ? { instanceId } : {}),
                       },
                     };
-                    // Closes the issues sheet first. Pushing a route is a
-                    // "present" for iOS's purposes, so it waits for the sheet
-                    // to be fully gone — see CLAUDE.md.
+                    // Closes the issues sheet first: on iOS a route can't be
+                    // pushed until the sheet is fully gone (see CLAUDE.md).
                     flow.whenClear(() => router.push(target));
                   },
                 },
@@ -381,7 +356,7 @@ export function useArrIssues({
           {
             label: "Remove from queue",
             icon: <Icon icon={Trash2} size={18} color="#a1a1aa" />,
-            onPress: () => flow.open("confirmAction", { item: sheetItem, mode: "remove" }),
+            onPress: confirm("remove"),
           },
           // Both blocklist actions depend on the service being able to
           // blocklist during a removal; otherwise they'd silently do a plain
@@ -392,18 +367,13 @@ export function useArrIssues({
                   label: "Blocklist & Search",
                   icon: <Icon icon={Search} size={18} color="#ef4444" />,
                   variant: "danger" as const,
-                  onPress: () =>
-                    flow.open("confirmAction", {
-                      item: sheetItem,
-                      mode: "blocklistAndSearch" as const,
-                    }),
+                  onPress: confirm("blocklistAndSearch"),
                 },
                 {
                   label: "Blocklist only",
                   icon: <Icon icon={Ban} size={18} color="#ef4444" />,
                   variant: "danger" as const,
-                  onPress: () =>
-                    flow.open("confirmAction", { item: sheetItem, mode: "blocklist" as const }),
+                  onPress: confirm("blocklist"),
                 },
               ]
             : []),
@@ -425,9 +395,8 @@ export function useArrIssues({
         { downloadId: item.downloadId },
         {
           // Unlike a removal the row is NOT hidden: the import runs async on
-          // the server, and hiding it would also hide an import that fails and
-          // stays blocked. The invalidated refetch clears the row once *arr
-          // moves it out of the blocked state.
+          // the server, and one that fails would then stay hidden. The refetch
+          // clears the row once *arr moves it out of the blocked state.
           onSuccess: () => {
             if (othersLeft) flow.open("issues");
           },
@@ -451,16 +420,15 @@ export function useArrIssues({
 
   // --- What the screen renders ---------------------------------------------------
 
-  const scrolledOut: HeaderIconEntry[] =
-    scroll?.bannersOut
-      ? view.banners.map((b) => ({ count: b.count, severity: b.severity, acknowledged: false }))
-      : [];
+  const scrolledOut = scroll.bannersOut
+    ? view.banners.map((b) => ({ count: b.count, tone: b.severity }))
+    : [];
   const iconState = headerIconState([...view.iconEntries, ...scrolledOut]);
 
   const hasBanners = view.banners.length > 0;
-  const setBannersBottom = scroll?.setBannersBottom;
+  const { setBannersBottom } = scroll;
   useEffect(() => {
-    if (!hasBanners) setBannersBottom?.(null);
+    if (!hasBanners) setBannersBottom(null);
   }, [hasBanners, setBannersBottom]);
 
   const banners = hasBanners ? (
@@ -468,21 +436,19 @@ export function useArrIssues({
       className="gap-2 mb-4"
       onLayout={(e) => {
         const { y, height } = e.nativeEvent.layout;
-        setBannersBottom?.(y + height);
+        setBannersBottom(y + height);
       }}
     >
-      {view.banners.map((b) => {
-        return (
-          <IssueBanner
-            key={b.kind}
-            label={countLabel(b.kind, b.count)}
-            severity={b.severity}
-            onPress={() => openIssues(b.kind)}
-            onHide={() => hide({ type: "banner", kind: b.kind }, "change")}
-            onHideMenu={() => flow.open("hideMenu", { type: "banner", kind: b.kind })}
-          />
-        );
-      })}
+      {view.banners.map(({ kind, count, severity }) => (
+        <IssueBanner
+          key={kind}
+          label={`${count} ${kind} ${count === 1 ? "issue" : "issues"}`}
+          severity={severity}
+          onPress={() => openIssues(kind)}
+          onHide={() => hide({ type: "banner", kind }, "change")}
+          onHideMenu={() => flow.open("hideMenu", { type: "banner", kind })}
+        />
+      ))}
     </View>
   ) : null;
 
@@ -490,9 +456,9 @@ export function useArrIssues({
     <IssuesHeaderButton state={iconState} variant={headerVariant} onPress={() => openIssues("all")} />
   ) : null;
 
-  // Only the banners and the icon are conditional. The modals stay mounted even
-  // once everything is clear: a poll that clears the last issue while one is
-  // dismissing would otherwise unmount it mid-dismiss, the iOS freeze from #83.
+  // The modals stay mounted even once everything is clear: a poll that clears
+  // the last issue could otherwise unmount one mid-dismiss, the iOS freeze
+  // from #83.
   const modals = (
     <>
       <IssuesSheet
@@ -502,17 +468,10 @@ export function useArrIssues({
         onTab={setTab}
         health={
           healthServiceId && instanceId && view.health
-            ? {
-                serviceId: healthServiceId,
-                instanceId,
-                shown: view.health.shown,
-                hidden: view.health.hiddenOne,
-              }
+            ? { ...view.health, serviceId: healthServiceId, instanceId }
             : null
         }
-        queue={
-          view.queue ? { shown: view.queue.shown, hidden: view.queue.hiddenOne } : null
-        }
+        queue={view.queue}
         menu={{
           visible: rowMenu.open,
           onClose: () => setRowMenu((m) => ({ ...m, open: false })),
@@ -520,15 +479,9 @@ export function useArrIssues({
             ? hideMenu(rowMenu.content.target)
             : { title: sheetItem?.title, subtitle: sheetItem?.statusLabel, actions: queueActions }),
         }}
-        onHideCheck={(issue) =>
-          openRowMenu({ menu: "hide", target: { type: "check", issue } })
-        }
-        onShowCheck={(issue) => showRow({ type: "check", issue })}
+        onHide={(target) => openRowMenu({ menu: "hide", target })}
+        onShow={showRow}
         onQueueActions={(item) => openRowMenu({ menu: "actions", item })}
-        onHideQueueItem={(item) =>
-          openRowMenu({ menu: "hide", target: { type: "queueItem", item } })
-        }
-        onShowQueueItem={(item) => showRow({ type: "queueItem", item })}
       />
 
       <ActionSheet
@@ -538,15 +491,11 @@ export function useArrIssues({
 
       <ConfirmModal
         {...flow.bind("confirmAction")}
-        title={pending ? ACTION_COPY[pending.mode].title : ""}
-        message={
-          pending
-            ? `${ACTION_COPY[pending.mode].describe(queueName)}\n\n${pending.item.releaseTitle}`
-            : ""
-        }
-        icon={pending ? ACTION_COPY[pending.mode].icon : Trash2}
-        tone={pending ? ACTION_COPY[pending.mode].tone : "danger"}
-        confirmLabel={pending ? ACTION_COPY[pending.mode].confirmLabel : undefined}
+        title={copy?.title ?? ""}
+        message={copy ? `${copy.describe(serviceName)}\n\n${pending.item.releaseTitle}` : ""}
+        icon={copy?.icon ?? Trash2}
+        tone={copy?.tone ?? "danger"}
+        confirmLabel={copy?.confirmLabel}
         onConfirm={confirmAction}
       />
     </>

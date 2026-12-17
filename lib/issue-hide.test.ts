@@ -88,12 +88,8 @@ describe("resolveIssueSettings", () => {
 });
 
 describe("issuePlacement", () => {
-  const p = (mode: "banner" | "icon" | "off", severity: "warning" | "error", warningsAsIcon = false, hidden = false) =>
+  const p = (mode: "banner" | "icon", severity: "warning" | "error", warningsAsIcon = false, hidden = false) =>
     issuePlacement({ mode, severity, warningsAsIcon, hidden });
-
-  it("off wins over everything", () => {
-    expect(p("off", "error", true, true)).toBe("off");
-  });
 
   it("icon mode and hidden go to the icon", () => {
     expect(p("icon", "error")).toBe("icon");
@@ -113,29 +109,28 @@ describe("issuePlacement", () => {
 describe("headerIconState", () => {
   it("is null with nothing in it", () => {
     expect(headerIconState([])).toBeNull();
-    expect(headerIconState([{ count: 0, severity: "error", acknowledged: false }])).toBeNull();
   });
 
   it("is muted when everything was hidden on purpose", () => {
     expect(
       headerIconState([
-        { count: 2, severity: "error", acknowledged: true },
-        { count: 1, severity: "warning", acknowledged: true },
+        { count: 2, tone: "muted" },
+        { count: 1, tone: "muted" },
       ]),
     ).toEqual({ count: 3, tone: "muted" });
   });
 
-  it("takes the worst unacknowledged severity", () => {
+  it("takes the worst tone", () => {
     expect(
       headerIconState([
-        { count: 2, severity: "error", acknowledged: true },
-        { count: 1, severity: "warning", acknowledged: false },
+        { count: 2, tone: "muted" },
+        { count: 1, tone: "warning" },
       ]),
     ).toEqual({ count: 3, tone: "warning" });
     expect(
       headerIconState([
-        { count: 1, severity: "warning", acknowledged: false },
-        { count: 1, severity: "error", acknowledged: false },
+        { count: 1, tone: "warning" },
+        { count: 1, tone: "error" },
       ]),
     ).toEqual({ count: 2, tone: "error" });
   });
@@ -159,14 +154,14 @@ describe("buildIssueView", () => {
       ...over,
     });
 
-  it("puts each kind with issues in a banner, worst severity first", () => {
+  it("puts each kind with issues in a banner with its worst severity", () => {
     const v = view();
     expect(v.banners).toEqual([
       { kind: "health", count: 2, severity: "error" },
       { kind: "queue", count: 1, severity: "warning" },
     ]);
     expect(v.iconEntries).toEqual([]);
-    expect(v.health?.all).toHaveLength(2);
+    expect(v.health?.shown).toHaveLength(2);
   });
 
   it("moves a hidden banner to the icon, still open", () => {
@@ -174,7 +169,7 @@ describe("buildIssueView", () => {
       rules: { "r1:queue": makeHideRule("change", [queueIssueKey(stuck)], NOW) },
     });
     expect(v.banners.map((b) => b.kind)).toEqual(["health"]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: false }]);
+    expect(v.iconEntries).toEqual([{ count: 1, tone: "warning" }]);
   });
 
   it("brings a hidden banner back when a new issue appears", () => {
@@ -192,8 +187,8 @@ describe("buildIssueView", () => {
   it("takes a hidden check out of the banner but keeps it under the icon", () => {
     const v = view({ rules: { "r1:health:RootFolderCheck": { until: "always" } } });
     expect(v.banners[0]).toEqual({ kind: "health", count: 1, severity: "warning" });
-    expect(v.health?.hiddenOne).toEqual([rootErr]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "error", acknowledged: true }]);
+    expect(v.health?.hidden).toEqual([rootErr]);
+    expect(v.iconEntries).toEqual([{ count: 1, tone: "muted" }]);
   });
 
   it("takes a hidden download out of the banner but keeps it under the icon", () => {
@@ -203,8 +198,8 @@ describe("buildIssueView", () => {
       rules: { [queueItemRuleId("r1", 8)]: { until: "always" } },
     });
     expect(v.banners[1]).toEqual({ kind: "queue", count: 1, severity: "warning" });
-    expect(v.queue?.hiddenOne).toEqual([failed]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "error", acknowledged: true }]);
+    expect(v.queue?.hidden).toEqual([failed]);
+    expect(v.iconEntries).toEqual([{ count: 1, tone: "muted" }]);
   });
 
   it("shows a download hidden until it changes once its state changes", () => {
@@ -219,6 +214,7 @@ describe("buildIssueView", () => {
       settings: { ...settings, health: "off" },
       rules: { "r1:health:RootFolderCheck": { until: "always" } },
     });
+    expect(v.health).toBeNull();
     expect(v.banners.map((b) => b.kind)).toEqual(["queue"]);
     expect(v.iconEntries).toEqual([]);
   });
@@ -226,7 +222,7 @@ describe("buildIssueView", () => {
   it("sends warnings to the icon when warnings are icon only", () => {
     const v = view({ settings: { ...settings, warningsAsIcon: true } });
     expect(v.banners.map((b) => b.kind)).toEqual(["health"]);
-    expect(v.iconEntries).toEqual([{ count: 1, severity: "warning", acknowledged: false }]);
+    expect(v.iconEntries).toEqual([{ count: 1, tone: "warning" }]);
   });
 
   it("skips a kind the screen doesn't have", () => {

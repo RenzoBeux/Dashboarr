@@ -15,15 +15,12 @@ import type { ArrQueueAdapter, ArrQueueItem } from "@/lib/arr-queue-adapter";
  * the banner costs no extra requests. Normalization stays outside the queryFn
  * for the same reason (see lib/arr-queue-adapter.ts).
  *
- * Returns the raw list only — callers that hide rows (e.g. a removal awaiting
- * its refetch) derive the summary severity from what they actually render, via
- * `worstQueueSeverity`, so the badge can't disagree with the list.
+ * Returns the raw list only: hiding rows and the banner's severity are the
+ * caller's job (`buildIssueView`). With `adapter` null (Prowlarr has no queue)
+ * nothing is fetched.
  */
-//
-// `adapter` null: the screen has no queue (Prowlarr), and nothing is fetched.
 export function useArrQueueIssues(adapter: ArrQueueAdapter | null, instanceId?: string) {
-  // Hooks run unconditionally; with no adapter the fallback kind is read but
-  // the query stays disabled.
+  // "radarr" is only a placeholder: without an adapter the query is disabled.
   const { instanceId: id, enabled } = useInstanceTarget(
     adapter?.serviceId ?? "radarr",
     instanceId,

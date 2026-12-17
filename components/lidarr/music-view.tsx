@@ -140,7 +140,6 @@ export const MusicView = memo(function MusicView({
   const issues = useArrIssues({
     healthServiceId: "lidarr",
     queueAdapter: lidarrArrQueueAdapter,
-    serviceName: "Lidarr",
     scroll,
     headerVariant: "plain",
   });

@@ -4,6 +4,7 @@ import type {
   Dashboard,
   ExportPayload,
   HomeNetwork,
+  IssueBannerDisplay,
   IssueBannerOverride,
   IssueBannerSettings,
   NotifCategory,
@@ -417,9 +418,9 @@ interface ConfigActions {
   // empty list deletes the entry; an empty map is stored as undefined.
   setQbtMutedCategories: (instanceId: string, categories: string[]) => void;
   // v66: a global issue banner setting.
-  setIssueBannerSetting: <K extends Exclude<keyof IssueBannerSettings, "perInstance">>(
+  setIssueBannerSetting: <K extends keyof IssueBannerDisplay>(
     key: K,
-    value: IssueBannerSettings[K],
+    value: IssueBannerDisplay[K],
   ) => void;
   // v66: write or clear ("inherit") one per-instance issue banner override.
   setInstanceIssueBannerOverride: <K extends keyof IssueBannerOverride>(
