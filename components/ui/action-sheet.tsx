@@ -223,7 +223,11 @@ export function ActionSheet({
   );
 
   if (inline) {
-    return mounted ? <View className="absolute inset-0 z-40">{sheet}</View> : null;
+    return mounted ? (
+      <View className="absolute inset-0 z-40" accessibilityViewIsModal>
+        {sheet}
+      </View>
+    ) : null;
   }
   return (
     <Modal

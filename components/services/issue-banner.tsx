@@ -20,8 +20,8 @@ const SWIPE_VELOCITY = 800;
 
 /**
  * One slim line for a kind of issue on an *arr screen: "2 health issues".
- * Tap opens the list; ×, a sideways swipe or "Hide" for screen readers hide
- * it; press and hold opens the hide choices.
+ * Tap opens the list, × or a sideways swipe hides it. Press and hold, or the
+ * screen reader action "Hide…", opens the hide choices.
  */
 export function IssueBanner({
   label,
@@ -59,8 +59,9 @@ export function IssueBanner({
       tx.value = e.translationX;
     })
     .onEnd((e) => {
-      if (Math.abs(e.translationX) > distance || Math.abs(e.velocityX) > SWIPE_VELOCITY) {
-        const dir = (e.translationX || e.velocityX) < 0 ? -1 : 1;
+      const dir = e.translationX < 0 ? -1 : 1;
+      // A flick back towards the start cancels.
+      if (Math.abs(e.translationX) > distance || e.velocityX * dir > SWIPE_VELOCITY) {
         tx.value = withTiming(dir * width, { duration: 160 }, (finished) => {
           if (finished) runOnJS(hide)();
         });
@@ -95,8 +96,8 @@ export function IssueBanner({
             delayLongPress={450}
             accessibilityRole="button"
             accessibilityLabel={label}
-            accessibilityHint="Opens the list. Swipe sideways to hide."
-            accessibilityActions={[{ name: "hide", label: "Hide" }]}
+            accessibilityHint="Opens the list"
+            accessibilityActions={[{ name: "hide", label: "Hide…" }]}
             onAccessibilityAction={(e) => {
               if (e.nativeEvent.actionName === "hide") onHideMenu();
             }}
