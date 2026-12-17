@@ -195,6 +195,35 @@ function realTimestamp(value: string | undefined | null): string | null {
   return Number.isNaN(t) ? null : value;
 }
 
+/** getArtists totals, with what is needed to tell when they are outdated. */
+export interface CachedArtistCounts {
+  counts: { artists: number; albums: number };
+  /** getScanStatus.lastScan, read just before the totals. */
+  lastScan: string | undefined;
+  loadedAt: number;
+}
+
+// Before v0.58 the artist index grows while a scan runs. Later versions only
+// change it at the end.
+const ARTIST_COUNTS_SCANNING_MAX_AGE = 60_000;
+// For what no scan reports, like a change to the account's library access.
+const ARTIST_COUNTS_IDLE_MAX_AGE = 15 * 60_000;
+
+/**
+ * Whether the getArtists totals have to be loaded again. The scanner updates
+ * lastScan as its last step, after the artist stats (scanner/scanner.go), so a
+ * new value means the totals are final.
+ */
+export function artistCountsDue(
+  cached: CachedArtistCounts,
+  scan: NavidromeScanStatus,
+  now: number,
+): boolean {
+  if (scan.lastScan !== cached.lastScan) return true;
+  const maxAge = scan.scanning ? ARTIST_COUNTS_SCANNING_MAX_AGE : ARTIST_COUNTS_IDLE_MAX_AGE;
+  return now - cached.loadedAt >= maxAge;
+}
+
 /**
  * Fold GET /api/library across every library into one set of counters. This is
  * the only path that can report total size — Subsonic has no equivalent.

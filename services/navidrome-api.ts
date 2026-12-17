@@ -1,5 +1,6 @@
 import { HttpError, buildUrl, serviceRequest } from "@/lib/http-client";
 import { useConfigStore } from "@/store/config-store";
+import { useManualRefresh } from "@/store/manual-refresh-store";
 import { registerSessionReset } from "@/lib/session-registry";
 import {
   SUBSONIC_API_VERSION,
@@ -8,8 +9,10 @@ import {
   subsonicToken,
   summarizeLibraries,
   scanStatusToSummary,
+  artistCountsDue,
   assertSubsonicOk,
   unwrapSubsonic,
+  type CachedArtistCounts,
   type NavidromeLibrary,
   type NavidromeScanStatus,
 } from "@/lib/navidrome-normalize";
@@ -79,6 +82,8 @@ interface SessionEntry {
   jwt: string | null;
   isAdmin: boolean | null;
   loginPromise: Promise<NavidromeLoginResponse> | null;
+  /** The last getArtists totals, see cachedArtistCounts. */
+  artistCounts: CachedArtistCounts | null;
 }
 
 // One entry per Navidrome instance UUID. In-memory only, like Deluge's: the
@@ -90,7 +95,13 @@ const sessions = new Map<string, SessionEntry>();
 function entryFor(instanceId: string): SessionEntry {
   let entry = sessions.get(instanceId);
   if (!entry) {
-    entry = { salt: randomSalt(), jwt: null, isAdmin: null, loginPromise: null };
+    entry = {
+      salt: randomSalt(),
+      jwt: null,
+      isAdmin: null,
+      loginPromise: null,
+      artistCounts: null,
+    };
     sessions.set(instanceId, entry);
   }
   return entry;
@@ -279,6 +290,30 @@ export async function getArtistCounts(
   return { artists, albums };
 }
 
+/**
+ * getArtistCounts, but downloading the index only when the totals can have
+ * changed: it is over 1 MB for a few thousand artists, and the Overview polls
+ * every 3s during a scan. No small endpoint returns the same numbers for every
+ * account, so the scan status the Overview reads anyway decides.
+ */
+async function cachedArtistCounts(
+  scan: NavidromeScanStatus,
+  force: boolean,
+  instanceId?: string,
+): Promise<{ artists: number; albums: number } | undefined> {
+  const entry = entryFor(resolveInstanceId(instanceId));
+  const cached = entry.artistCounts;
+  if (cached && !force && !artistCountsDue(cached, scan, Date.now())) return cached.counts;
+  try {
+    const counts = await getArtistCounts(instanceId);
+    entry.artistCounts = { counts, lastScan: scan.lastScan, loadedAt: Date.now() };
+    return counts;
+  } catch {
+    // Keep the last known totals; the next poll tries again.
+    return cached?.counts;
+  }
+}
+
 export function search3(
   query: string,
   counts: { artistCount?: number; albumCount?: number; songCount?: number } = {},
@@ -334,13 +369,16 @@ export function getLibraries(instanceId?: string): Promise<NavidromeLibrary[]> {
  * Subsonic otherwise rather than erroring.
  */
 export async function getOverview(instanceId?: string): Promise<NavidromeOverview> {
-  // getArtists is the album-artist count for BOTH paths: /api/library's
-  // totalArtists counts composers and featured performers too (#473).
-  const [user, scan, counts] = await Promise.all([
+  const manualRefresh = useManualRefresh.getState().count > 0;
+  const [user, scan] = await Promise.all([
     getUser(instanceId).catch(() => null),
     getScanStatus(instanceId),
-    getArtistCounts(instanceId).catch(() => undefined),
   ]);
+  // getArtists is the album-artist count for BOTH paths: /api/library's
+  // totalArtists counts composers and featured performers too (#473).
+  // Requested after the scan status, never beside it: totals read before a scan
+  // ended must not be stored under that scan's lastScan.
+  const counts = await cachedArtistCounts(scan, manualRefresh, instanceId);
   const isAdmin = user?.adminRole === true;
 
   if (isAdmin) {

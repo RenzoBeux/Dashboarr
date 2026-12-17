@@ -47,6 +47,7 @@ jest.mock("@/store/config-store", () => ({
 import { HttpError, serviceRequest } from "@/lib/http-client";
 import { subsonicToken } from "@/lib/navidrome-normalize";
 import { SubsonicApiError } from "@/lib/navidrome-normalize";
+import { useManualRefresh } from "@/store/manual-refresh-store";
 import {
   deleteAllMissingFiles,
   getAlbumList,
@@ -443,6 +444,102 @@ describe("getOverview", () => {
     expect(overview.summary.songs).toBe(7);
     // Both paths share the one getArtists fetch; the fallback doesn't repeat it.
     expect(mockRequest.mock.calls.filter((c) => c[1] === "/rest/getArtists")).toHaveLength(1);
+  });
+});
+
+describe("getOverview's artist index downloads", () => {
+  let admin: boolean;
+  let scan: { scanning: boolean; count: number; folderCount: number; lastScan: string };
+  let albumCounts: number[];
+  let failIndex: boolean;
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    admin = false;
+    scan = { scanning: false, count: 10, folderCount: 2, lastScan: "2026-08-20T10:00:00Z" };
+    albumCounts = [2, 3];
+    failIndex = false;
+    mockRequest.mockImplementation(async (_id, path) => {
+      if (path === "/rest/getUser") return ok("user", { username: "u", adminRole: admin }) as never;
+      if (path === "/rest/getScanStatus") return ok("scanStatus", { ...scan }) as never;
+      if (path === "/rest/getArtists") {
+        if (failIndex) throw new HttpError(500, "Internal Server Error", "https://nd.example.com");
+        const artist = albumCounts.map((albumCount, i) => ({ id: `${i}`, name: "A", albumCount }));
+        return ok("artists", { index: [{ name: "A", artist }] }) as never;
+      }
+      if (path === "/auth/login") return { token: "jwt", isAdmin: true } as never;
+      if (path === "/api/library") return [{ totalSongs: 10, totalAlbums: 4, totalArtists: 40 }] as never;
+      throw new Error(`unexpected ${path}`);
+    });
+  });
+  afterEach(() => {
+    useManualRefresh.setState({ count: 0 });
+    jest.useRealTimers();
+  });
+
+  const downloads = () => mockRequest.mock.calls.filter((c) => c[1] === "/rest/getArtists").length;
+
+  it.each([
+    ["an admin", true, { artists: 2, albums: 4 }],
+    ["a non-admin", false, { artists: 2, albums: 5 }],
+  ])("downloads once for %s while nothing changes", async (_label, isAdmin, expected) => {
+    admin = isAdmin;
+    for (let i = 0; i < 5; i++) {
+      await expect(getOverview()).resolves.toMatchObject({ summary: expected });
+      jest.advanceTimersByTime(30_000);
+    }
+    expect(downloads()).toBe(1);
+  });
+
+  it("keeps the track count moving during a scan and reloads the totals when it ends", async () => {
+    await getOverview();
+    scan = { ...scan, scanning: true, count: 3 };
+    await getOverview();
+    scan = { ...scan, count: 7 };
+    await expect(getOverview()).resolves.toMatchObject({ summary: { songs: 7, artists: 2 } });
+    expect(downloads()).toBe(1);
+
+    scan = { scanning: false, count: 12, folderCount: 3, lastScan: "2026-08-20T11:00:00Z" };
+    albumCounts = [2, 3, 1];
+    await expect(getOverview()).resolves.toMatchObject({
+      summary: { songs: 12, artists: 3, albums: 6 },
+    });
+    await getOverview();
+    expect(downloads()).toBe(2);
+  });
+
+  // The index must be requested after the scan status, or totals from before
+  // the end of a scan would be stored as that scan's result.
+  it("asks for the index only once the scan status is known", async () => {
+    await getOverview();
+    const paths = mockRequest.mock.calls.map((c) => c[1]);
+    expect(paths.indexOf("/rest/getArtists")).toBeGreaterThan(paths.indexOf("/rest/getScanStatus"));
+  });
+
+  it("keeps the last totals when a reload fails, and tries again on the next poll", async () => {
+    await getOverview();
+    jest.advanceTimersByTime(15 * 60_000);
+    failIndex = true;
+    await expect(getOverview()).resolves.toMatchObject({ summary: { artists: 2, albums: 5 } });
+    failIndex = false;
+    albumCounts = [1];
+    await expect(getOverview()).resolves.toMatchObject({ summary: { artists: 1, albums: 1 } });
+  });
+
+  it("reloads on a pull to refresh", async () => {
+    await getOverview();
+    useManualRefresh.getState().begin();
+    await getOverview();
+    expect(downloads()).toBe(2);
+  });
+
+  it("keeps the totals of each instance apart and forgets them with the session", async () => {
+    await getOverview();
+    albumCounts = [1];
+    await expect(getOverview("inst-1")).resolves.toMatchObject({ summary: { artists: 1 } });
+    await expect(getOverview()).resolves.toMatchObject({ summary: { artists: 2 } });
+    navidromeClearSession("inst-active");
+    await expect(getOverview()).resolves.toMatchObject({ summary: { artists: 1 } });
   });
 });
 
