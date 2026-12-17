@@ -1,7 +1,8 @@
-import { act, type ReactElement } from "react";
+import { act } from "react";
 import { focusManager, useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/query-client";
 import { fetchAgenda } from "@/widgets/fetch-agenda";
+import { create, type TestRoot } from "@/lib/testing/test-renderer";
 import { useWidgetRefresh } from "./use-widget-refresh";
 
 jest.mock("@/store/config-store", () => ({
@@ -13,12 +14,6 @@ jest.mock("@/widgets/calendar-widget", () => ({ CalendarWidget: () => null }));
 jest.mock("@/widgets/widget-task-handler", () => ({ resolveScheme: () => "dark" }));
 jest.mock("@/widgets/widget-sources", () => ({ subscribeToWidgetSources: () => () => {} }));
 jest.mock("react-native-android-widget", () => ({ requestWidgetUpdate: jest.fn(async () => {}) }));
-
-// A devDependency without type declarations.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { create } = require("react-test-renderer") as {
-  create: (element: ReactElement) => { unmount: () => void };
-};
 
 const pushes = fetchAgenda as jest.Mock;
 const CALENDAR = ["radarr", "r1", "calendar"];
@@ -37,7 +32,7 @@ function Refresh({ calendar, poll }: { calendar: boolean; poll: number | false }
 }
 
 describe("the home screen widget", () => {
-  let root: { unmount: () => void };
+  let root: TestRoot;
   const pass = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
 
   async function start(calendar: boolean, poll: number | false) {

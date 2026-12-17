@@ -325,6 +325,7 @@ describe("transmission-api (Digest + CSRF)", () => {
       await poll();
       changes = { torrents: [] };
       expect(statuses(await poll())).toEqual(["h1:stalled", "h2:stalled"]);
+      expect(requests).toEqual(["all", "recently-active", "all"]);
     });
   });
 });

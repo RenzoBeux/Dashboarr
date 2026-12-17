@@ -146,7 +146,7 @@ it("reads everything after an invalidation, a break or an error", async () => {
   await poll();
   expect(requests).toEqual(["full"]);
 
-  await poll(60_000 * 10);
+  await poll(60_000);
   expect(requests).toEqual(["full"]);
 
   offline = true;
@@ -159,9 +159,9 @@ it("reads everything after an invalidation, a break or an error", async () => {
 });
 
 it("doesn't build on a list from another URL, path or login", async () => {
-  const set = (inst: object, secrets: object) =>
+  const set = (inst: object, secrets: object, url = "http://rt.test") =>
     useConfigStore.setState({
-      getActiveUrl: () => "http://rt.test",
+      getActiveUrl: () => url,
       getInstance: () => ({ id: "rt-1", ...inst }) as never,
       instanceSecrets: { "rt-1": secrets } as never,
     });
@@ -173,6 +173,9 @@ it("doesn't build on a list from another URL, path or login", async () => {
   await poll();
   expect(requests).toEqual(["full"]);
   set({ rpcPath: "/xmlrpc" }, { username: "other" });
+  await poll();
+  expect(requests).toEqual(["full"]);
+  set({ rpcPath: "/xmlrpc" }, { username: "other" }, "http://rt2.test");
   await poll();
   expect(requests).toEqual(["full"]);
 });

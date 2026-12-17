@@ -1,4 +1,4 @@
-import { act, useState, type ReactElement } from "react";
+import { act, useState } from "react";
 import { Modal } from "react-native";
 import { Tabs, router } from "expo-router";
 import { ExpoRoot } from "expo-router/build/ExpoRoot";
@@ -14,6 +14,7 @@ import {
 import { ScreenQueries } from "@/components/navigation/screen-queries";
 import { AppStack } from "@/components/navigation/app-stack";
 import { SHARED_TAB_LAYOUT, listAppRouteFiles } from "@/lib/testing/app-route-files";
+import { create, type TestRoot } from "@/lib/testing/test-renderer";
 
 // The real router, the app's real shared tab layout and the real QueryClient,
 // over a small route tree: a dashboard tab with a detail screen, a settings tab.
@@ -21,12 +22,6 @@ import { SHARED_TAB_LAYOUT, listAppRouteFiles } from "@/lib/testing/app-route-fi
 jest.mock("@/hooks/use-stack-screen-options", () => ({
   useStackScreenOptions: () => ({ headerShown: false }),
 }));
-
-// A devDependency without type declarations.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { create } = require("react-test-renderer") as {
-  create: (element: ReactElement) => { unmount: () => void };
-};
 
 const tabLayoutFile = listAppRouteFiles().find((f) => SHARED_TAB_LAYOUT.test(f))!;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -85,6 +80,7 @@ function Dashboard() {
   useQuery({ queryKey: ["library"], queryFn: fetchFrom("library") });
   // Like the calendar: stale long before its next poll.
   useQuery({ queryKey: ["slow"], queryFn: fetchFrom("slow"), refetchInterval: 60_000 });
+  useQuery({ queryKey: ["off"], queryFn: fetchFrom("off"), refetchInterval: 2000, enabled: false });
   return (
     <>
       <Modal visible={open}>
@@ -175,7 +171,7 @@ async function count(ms: number) {
 }
 
 describe("a hidden screen's polling", () => {
-  let root: { unmount: () => void };
+  let root: TestRoot;
 
   async function start(location = "/dashboard") {
     for (const record of [requests, shown]) for (const key in record) delete record[key];
@@ -230,6 +226,7 @@ describe("a hidden screen's polling", () => {
     for (const name of ["speed", "queue", "log", "slow"]) {
       expect(requests[name] - before[name]).toBe(1);
     }
+    expect(requests).not.toHaveProperty("off");
     await pass(500);
     // The old data stayed until the new data was in.
     expect(shown.dashboard).toEqual([oldData, `speed #${requests.speed}`]);

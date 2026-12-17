@@ -1,8 +1,9 @@
-import { act, type ReactElement } from "react";
+import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useRadarrHistory } from "@/hooks/use-radarr";
 import { useSonarrHistory } from "@/hooks/use-sonarr";
 import type { RadarrHistory } from "@/lib/types";
+import { create, type TestRoot } from "@/lib/testing/test-renderer";
 
 // The real hooks and services over a fake server.
 
@@ -17,15 +18,6 @@ jest.mock("@/lib/http-client", () => ({
     { params, instanceId }: { params: { pageSize: number }; instanceId: string },
   ) => mockServer(`${service}/${instanceId}`, params.pageSize),
 }));
-
-// A devDependency without type declarations.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { create } = require("react-test-renderer") as {
-  create: (element: ReactElement) => {
-    update: (element: ReactElement) => void;
-    unmount: () => void;
-  };
-};
 
 /** Entry ids per server, newest first, as the server sorts them. */
 let servers: Record<string, number[]>;
@@ -47,7 +39,7 @@ function mockServer(server: string, pageSize: number) {
 
 const POLL = 30_000;
 let client: QueryClient;
-let root: ReturnType<typeof create>;
+let root: TestRoot;
 let shown: { data?: Pick<RadarrHistory, "records">; error: unknown };
 let renders: number;
 

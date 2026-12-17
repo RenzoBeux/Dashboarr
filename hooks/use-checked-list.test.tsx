@@ -16,6 +16,7 @@ import { useSonarrLibrary, useSonarrSeries } from "@/hooks/use-sonarr";
 import { useLidarrArtists, useLidarrLibrary, useLidarrWantedMissing } from "@/hooks/use-lidarr";
 import { useBinderyAuthors, useBinderyLibrary, useBinderyWanted } from "@/hooks/use-bindery";
 import { useBazarrMovieLibrary, useBazarrSeriesLibrary } from "@/hooks/use-bazarr-library";
+import { create, type TestRoot } from "@/lib/testing/test-renderer";
 
 // The real hooks, services and screen client over a fake server.
 
@@ -30,15 +31,6 @@ jest.mock("@/lib/http-client", () => ({
   serviceRequest: (service: string, path: string, options: { params?: Record<string, unknown> }) =>
     mockServer(service, path, options?.params ?? {}),
 }));
-
-// A devDependency without type declarations.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { create } = require("react-test-renderer") as {
-  create: (element: ReactElement) => {
-    update: (element: ReactElement) => void;
-    unmount: () => void;
-  };
-};
 
 /** Titles in the list, and entries in the history. */
 let titles = 0;
@@ -81,7 +73,7 @@ function mockServer(service: string, path: string, params: Record<string, unknow
 const MINUTE = 60_000;
 let client: QueryClient;
 let screen: ScreenQueryClient;
-let root: ReturnType<typeof create>;
+let root: TestRoot;
 let shown: UseQueryResult<unknown>;
 let toggle: ReturnType<typeof useToggleMovieMonitored>;
 let renders = 0;
@@ -189,6 +181,14 @@ describe("a checked list", () => {
     // The next one, though every check fails.
     checksFail = true;
     expect((await counted(11 * MINUTE)).fullLoads).toBe(1);
+
+    // Last loaded 2.5 minutes ago; back on screen when it is 11.5 minutes old.
+    await pass(5 * MINUTE);
+    await render(null);
+    await pass(4 * MINUTE);
+    const before = fullLoads;
+    await render(library);
+    expect(fullLoads - before).toBe(1);
   });
 
   it("sends nothing while hidden and checks on return", async () => {
@@ -206,12 +206,12 @@ describe("a checked list", () => {
   });
 
   it("catches a change between the signature and the list with one more reload", async () => {
-    latency = 80;
+    latency = 150;
     await render(library);
-    // The signature is answered, the list not yet.
-    expect({ checks, fullLoads }).toEqual({ checks: 1, fullLoads: 1 });
+    // The signature is under way, the list not requested yet.
+    expect({ checks, fullLoads }).toEqual({ checks: 1, fullLoads: 0 });
     events++;
-    await pass(150);
+    await pass(250);
     expect(shown.data).toHaveLength(3);
     expect((await counted(MINUTE + 500)).fullLoads).toBe(1);
     expect((await counted(5 * MINUTE)).fullLoads).toBe(0);

@@ -266,7 +266,9 @@ describe("delugeTorrentsQuery", () => {
     await poll(300_001);
     expect(await poll()).toEqual(["all"]);
 
+    // Idle, so only the size asks for a full read.
     server = new Map([...server].slice(0, 100));
+    for (const t of server.values()) t.upload_payload_rate = 0;
     await poll();
     expect(await poll()).toEqual(["all"]);
   });
