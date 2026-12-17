@@ -171,6 +171,7 @@ export function useAddBinderyAuthor(instanceId?: string) {
       addAuthor(payload, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
     },
   });
 }
@@ -215,6 +216,7 @@ export function useUpdateBinderyAuthor(instanceId?: string) {
     },
     onSettled: (_data, _err, { authorId }) => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "author", authorId] });
     },
   });
@@ -233,6 +235,7 @@ export function useDeleteBinderyAuthor(instanceId?: string) {
     }) => deleteAuthor(authorId, deleteFiles, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
     },
     // No onError here on purpose: the detail screen passes its own so it can
     // keep the user on the page instead of popping. TanStack v5 runs both the

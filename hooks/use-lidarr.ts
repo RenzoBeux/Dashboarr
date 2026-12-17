@@ -126,6 +126,7 @@ export function useAddArtist(instanceId?: string) {
       addArtist(artist, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "artists"] });
+      queryClient.invalidateQueries({ queryKey: ["lidarr", id, "wanted"] });
     },
   });
 }
@@ -145,6 +146,7 @@ export function useDeleteArtist(instanceId?: string) {
     }) => deleteArtist(artistId, { deleteFiles, addExclusion }, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "artists"] });
+      queryClient.invalidateQueries({ queryKey: ["lidarr", id, "wanted"] });
     },
   });
 }
@@ -225,6 +227,7 @@ export function useToggleArtistMonitored(instanceId?: string) {
     },
     onSettled: (_data, _err, { artistId }) => {
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "artists"] });
+      queryClient.invalidateQueries({ queryKey: ["lidarr", id, "wanted"] });
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "artist", artistId] });
     },
   });
@@ -286,6 +289,7 @@ export function useToggleAlbumMonitored(instanceId?: string) {
     onSettled: (_data, _err, { albumId, artistId }) => {
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "album", albumId] });
       queryClient.invalidateQueries({ queryKey: ["lidarr", id, "albums", artistId] });
+      queryClient.invalidateQueries({ queryKey: ["lidarr", id, "wanted"] });
     },
   });
 }

@@ -172,6 +172,7 @@ export function useAddMovie(instanceId?: string) {
       addMovie(movie, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "movies"] });
+      queryClient.invalidateQueries({ queryKey: ["radarr", id, "wanted"] });
       // Refresh cached collections so their `isExisting` flags don't go stale.
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "collection"] });
     },
@@ -301,6 +302,7 @@ export function useToggleMovieMonitored(instanceId?: string) {
     },
     onSettled: (_data, _err, { movieId }) => {
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "movies"] });
+      queryClient.invalidateQueries({ queryKey: ["radarr", id, "wanted"] });
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "movie", movieId] });
     },
   });
@@ -383,6 +385,7 @@ export function useUpdateMovieFields(instanceId?: string) {
     onSettled: (_data, _err, { movieId }) => {
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "movie", movieId] });
       queryClient.invalidateQueries({ queryKey: ["radarr", id, "movies"] });
+      queryClient.invalidateQueries({ queryKey: ["radarr", id, "wanted"] });
     },
   });
 }
