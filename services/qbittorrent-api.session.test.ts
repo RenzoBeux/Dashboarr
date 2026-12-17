@@ -30,6 +30,9 @@ jest.mock("@/store/config-store", () => ({
   },
 }));
 jest.mock("@/store/storage", () => ({
+  getJSON: jest.fn(),
+  setJSON: jest.fn(),
+  deleteKey: jest.fn(),
   getSecret: jest.fn(async (key: string) => mockKeychain.get(key) ?? null),
   setSecret: jest.fn(async (key: string, value: string) => {
     mockKeychain.set(key, value);
