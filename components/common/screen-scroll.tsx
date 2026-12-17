@@ -13,6 +13,7 @@ import {
   quickReturnTop,
   type QuickReturnState,
 } from "@/lib/quick-return";
+import { useUiScale } from "@/hooks/use-ui-scale";
 
 export type ScrollHandler = (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
@@ -38,10 +39,15 @@ export function useScreenScrollProps(): {
  * and for banners scrolled out of view. Re-renders only when one of those
  * flips, not on every scroll event.
  *
+ * `listKey` names the list on screen: another one starts at the top again.
  * `hasSearch`: the bar shows the library search field too. Wrap the real one
  * in `InListSearch`.
  */
-export function useScreenScroll({ hasSearch = false }: { hasSearch?: boolean } = {}) {
+export function useScreenScroll({
+  listKey = "",
+  hasSearch = false,
+}: { listKey?: string; hasSearch?: boolean } = {}) {
+  const uiScale = useUiScale();
   const state = useRef<QuickReturnState>(QUICK_RETURN_INITIAL);
   const titleBottom = useRef(0);
   const searchBottom = useRef(0);
@@ -68,7 +74,12 @@ export function useScreenScroll({ hasSearch = false }: { hasSearch?: boolean } =
   }, [hasSearch]);
 
   const onScroll = useCallback<ScrollHandler>(
-    (e) => update(e.nativeEvent.contentOffset.y),
+    (e) => {
+      const { contentOffset, contentSize, contentInset, layoutMeasurement } = e.nativeEvent;
+      // iOS bounces past the end and back, which is no scroll up.
+      const end = contentSize.height + (contentInset?.bottom ?? 0) - layoutMeasurement.height;
+      update(Math.min(contentOffset.y, Math.max(0, end)));
+    },
     [update],
   );
 
@@ -105,14 +116,20 @@ export function useScreenScroll({ hasSearch = false }: { hasSearch?: boolean } =
     [update],
   );
 
-  // A different list took over (a tab switch): start again from the top.
-  const reset = useCallback(() => {
-    state.current = QUICK_RETURN_INITIAL;
-    lastY.current = 0;
-    setTitleVisible(false);
-    setBannersOut(false);
-    setTypingInBar(false);
-  }, []);
+  // In the cleanup, so it runs when the list changes but not when the screen
+  // opens, where Keyboard.dismiss() could close another screen's keyboard. The
+  // UI scale sets a grid's column count, and a new count is a new list.
+  useEffect(
+    () => () => {
+      state.current = QUICK_RETURN_INITIAL;
+      lastY.current = 0;
+      setTitleVisible(false);
+      setBannersOut(false);
+      setTypingInBar(false);
+      Keyboard.dismiss();
+    },
+    [listKey, uiScale],
+  );
 
   return {
     onScroll,
@@ -124,7 +141,6 @@ export function useScreenScroll({ hasSearch = false }: { hasSearch?: boolean } =
     setTypingInBar,
     bannersOut,
     setBannersBottom,
-    reset,
   };
 }
 

@@ -1,4 +1,4 @@
-import { memo, useState, useMemo, useEffect } from "react";
+import { memo, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -136,7 +136,7 @@ export const MusicView = memo(function MusicView({
   const { refreshing, onRefresh } = usePullToRefresh([["lidarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
-  const scroll = useScreenScroll();
+  const scroll = useScreenScroll({ listKey: tab });
   const issues = useArrIssues({
     healthServiceId: "lidarr",
     queueAdapter: lidarrArrQueueAdapter,
@@ -144,9 +144,6 @@ export const MusicView = memo(function MusicView({
     scroll,
     headerVariant: "plain",
   });
-  // Each tab is its own list, starting at the top.
-  const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [tab, resetScroll]);
 
   const searchArtistMutation = useSearchArtist();
   const searchAlbumsMutation = useSearchAlbums();
@@ -277,7 +274,7 @@ export const MusicView = memo(function MusicView({
   // when scrolling up.
   const toolbar = (
     <View className="flex-row items-center justify-between">
-      <ServiceHeader name="Music" online={lidarrHealth?.online} serviceId="lidarr" />
+      <ServiceHeader className="shrink" name="Music" online={lidarrHealth?.online} serviceId="lidarr" />
       <View className="flex-row items-center">
         {issues.headerButton}
         {tab === "wanted" && (

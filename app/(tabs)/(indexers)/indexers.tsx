@@ -157,9 +157,6 @@ function IndexersScreenInner() {
     scroll,
     headerVariant: "plain",
   });
-  // Another source or sub-tab is another page, starting at the top.
-  const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [activeSource, activeTab, resetScroll]);
 
   const IndexerList = config.IndexerList;
   const StatsBody = config.Stats;
@@ -169,7 +166,7 @@ function IndexersScreenInner() {
   // back when scrolling up.
   const titleRow = (
     <View className="flex-row items-center justify-between">
-      <ServiceHeader name="Indexers" online={health?.online} serviceId={activeSource} />
+      <ServiceHeader className="shrink" name="Indexers" online={health?.online} serviceId={activeSource} />
       {issues.headerButton}
     </View>
   );

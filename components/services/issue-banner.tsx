@@ -52,8 +52,9 @@ export function IssueBanner({
   };
 
   const pan = Gesture.Pan()
-    // Sideways only: a vertical drag stays with the list's scroll.
-    .activeOffsetX([-12, 12])
+    // Sideways only: a vertical drag stays with the list's scroll. Starts
+    // before iOS's 10pt, so the Library pager can't take the swipe first.
+    .activeOffsetX([-8, 8])
     .failOffsetY([-8, 8])
     .onUpdate((e) => {
       tx.value = e.translationX;

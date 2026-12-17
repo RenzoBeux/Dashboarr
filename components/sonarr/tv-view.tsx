@@ -1,4 +1,4 @@
-import { memo, useState, useMemo, useCallback, useEffect } from "react";
+import { memo, useState, useMemo, useCallback } from "react";
 import {
   View,
   Text,
@@ -242,16 +242,17 @@ export const TvView = memo(function TvView({
   const { refreshing, onRefresh } = usePullToRefresh([["sonarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
-  const scroll = useScreenScroll({ hasSearch: tab === "library" });
+  const scroll = useScreenScroll({
+    // Posters and rows are separate lists too.
+    listKey: `${tab}:${view.mode}`,
+    hasSearch: tab === "library",
+  });
   const issues = useArrIssues({
     healthServiceId: "sonarr",
     queueAdapter: sonarrArrQueueAdapter,
     serviceName: "Sonarr",
     scroll,
   });
-  // Each tab is its own list, starting at the top; so are posters and rows.
-  const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [tab, view.mode, resetScroll]);
 
   const searchSeries = useSearchForSeries();
   const searchEpisodes = useSearchForEpisodes();

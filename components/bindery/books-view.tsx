@@ -1,4 +1,4 @@
-import { memo, useState, useMemo, useEffect } from "react";
+import { memo, useState, useMemo } from "react";
 import {
   View,
   Text,
@@ -175,7 +175,7 @@ export const BooksView = memo(function BooksView({
   const { refreshing, onRefresh } = usePullToRefresh([["bindery"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
-  const scroll = useScreenScroll();
+  const scroll = useScreenScroll({ listKey: tab });
   // Queue issues only: Bindery exposes no *arr-style health-check array.
   const issues = useArrIssues({
     queueAdapter: binderyArrQueueAdapter,
@@ -183,9 +183,6 @@ export const BooksView = memo(function BooksView({
     scroll,
     headerVariant: "plain",
   });
-  // Each tab is its own list, starting at the top.
-  const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [tab, resetScroll]);
 
   const updateAuthor = useUpdateBinderyAuthor();
   const deleteAuthor = useDeleteBinderyAuthor();
@@ -301,7 +298,7 @@ export const BooksView = memo(function BooksView({
   // when scrolling up.
   const toolbar = (
     <View className="flex-row items-center justify-between">
-      <ServiceHeader name="Books" online={binderyHealth?.online} serviceId="bindery" />
+      <ServiceHeader className="shrink" name="Books" online={binderyHealth?.online} serviceId="bindery" />
       <View className="flex-row items-center">
         {issues.headerButton}
         <Pressable
