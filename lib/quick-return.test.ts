@@ -1,4 +1,4 @@
-import { QUICK_RETURN_INITIAL, nextQuickReturn } from "./quick-return";
+import { QUICK_RETURN_INITIAL, nextQuickReturn, quickReturnTop } from "./quick-return";
 
 const run = (ys: number[], bottom = 60) =>
   ys.reduce((s, y) => nextQuickReturn(s, y, bottom), QUICK_RETURN_INITIAL);
@@ -28,5 +28,19 @@ describe("nextQuickReturn", () => {
 
   it("treats a bounce above the top as the top", () => {
     expect(run([300, 290, -20]).visible).toBe(false);
+  });
+});
+
+describe("quickReturnTop", () => {
+  it("is the end of the title row without a search field", () => {
+    expect(quickReturnTop(60, null)).toBe(60);
+  });
+
+  it("is where the real search field lines up with the bar's", () => {
+    expect(quickReturnTop(60, { bottom: 270, barHeight: 115 })).toBe(155);
+  });
+
+  it("never brings the bar back while the title row is in view", () => {
+    expect(quickReturnTop(60, { bottom: 165, barHeight: 115 })).toBe(60);
   });
 });

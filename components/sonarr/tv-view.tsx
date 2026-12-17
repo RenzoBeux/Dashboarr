@@ -23,7 +23,11 @@ import {
 } from "@/components/common/screen-wrapper";
 import { useArrIssues } from "@/components/services/arr-issues";
 import { QuickReturnBar } from "@/components/common/quick-return-bar";
-import { ScreenScrollProvider, useScreenScroll } from "@/components/common/screen-scroll";
+import {
+  InListSearch,
+  ScreenScrollProvider,
+  useScreenScroll,
+} from "@/components/common/screen-scroll";
 import { FolderImportButton } from "@/components/services/folder-import-button";
 import { sonarrArrQueueAdapter } from "@/lib/arr-queue-adapters/sonarr";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -238,16 +242,16 @@ export const TvView = memo(function TvView({
   const { refreshing, onRefresh } = usePullToRefresh([["sonarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
-  const scroll = useScreenScroll();
+  const scroll = useScreenScroll({ hasSearch: tab === "library" });
   const issues = useArrIssues({
     healthServiceId: "sonarr",
     queueAdapter: sonarrArrQueueAdapter,
     serviceName: "Sonarr",
     scroll,
   });
-  // Each tab is its own list, starting at the top.
+  // Each tab is its own list, starting at the top; so are posters and rows.
   const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [tab, resetScroll]);
+  useEffect(() => resetScroll(), [tab, view.mode, resetScroll]);
 
   const searchSeries = useSearchForSeries();
   const searchEpisodes = useSearchForEpisodes();
@@ -409,6 +413,24 @@ export const TvView = memo(function TvView({
     />
   );
 
+  // The search and filter field, in the same two places.
+  const searchField = (onFocusChange?: (focused: boolean) => void) => (
+    <LibrarySearchField
+      query={search.query}
+      onQuery={search.setQuery}
+      onFocusChange={onFocusChange}
+      accessibilityLabel="Search your shows"
+      filter={{
+        onPress: () => setFilterSortOpen(true),
+        activeCount: tokens.length,
+        sort: {
+          icon: librarySortIcon(sort),
+          label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
+        },
+      }}
+    />
+  );
+
   const header = (
     <>
       {topSlot}
@@ -440,19 +462,7 @@ export const TvView = memo(function TvView({
 
       {tab === "library" && (
         <>
-          <LibrarySearchField
-            query={search.query}
-            onQuery={search.setQuery}
-            accessibilityLabel="Search your shows"
-            filter={{
-              onPress: () => setFilterSortOpen(true),
-              activeCount: tokens.length,
-              sort: {
-                icon: librarySortIcon(sort),
-                label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
-              },
-            }}
-          />
+          <InListSearch scroll={scroll}>{searchField()}</InListSearch>
           <FilterTokenRow tokens={tokens} />
         </>
       )}
@@ -491,7 +501,10 @@ export const TvView = memo(function TvView({
               <CalendarView onLongPress={openCalendarSheet} />
             </ScrollView>
           )}
-          <QuickReturnBar visible={scroll.titleVisible}>{toolbar}</QuickReturnBar>
+          <QuickReturnBar visible={scroll.titleVisible} onHeight={scroll.onBarHeight}>
+            {toolbar}
+            {tab === "library" && searchField(scroll.setTypingInBar)}
+          </QuickReturnBar>
         </View>
       </ScreenScrollProvider>
 

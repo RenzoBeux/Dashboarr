@@ -12,7 +12,11 @@ import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper, useScreenBottomPadding } from "@/components/common/screen-wrapper";
 import { useArrIssues } from "@/components/services/arr-issues";
 import { QuickReturnBar } from "@/components/common/quick-return-bar";
-import { ScreenScrollProvider, useScreenScroll } from "@/components/common/screen-scroll";
+import {
+  InListSearch,
+  ScreenScrollProvider,
+  useScreenScroll,
+} from "@/components/common/screen-scroll";
 import { FolderImportButton } from "@/components/services/folder-import-button";
 import { radarrArrQueueAdapter } from "@/lib/arr-queue-adapters/radarr";
 import { Card } from "@/components/ui/card";
@@ -226,16 +230,16 @@ export const MoviesView = memo(function MoviesView({
   const { refreshing, onRefresh } = usePullToRefresh([["radarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
-  const scroll = useScreenScroll();
+  const scroll = useScreenScroll({ hasSearch: tab === "library" });
   const issues = useArrIssues({
     healthServiceId: "radarr",
     queueAdapter: radarrArrQueueAdapter,
     serviceName: "Radarr",
     scroll,
   });
-  // Each tab is its own list, starting at the top.
+  // Each tab is its own list, starting at the top; so are posters and rows.
   const resetScroll = scroll.reset;
-  useEffect(() => resetScroll(), [tab, resetScroll]);
+  useEffect(() => resetScroll(), [tab, view.mode, resetScroll]);
 
   const searchMutation = useSearchForMovie();
   const searchMissing = useSearchAllMissingMovies();
@@ -386,6 +390,24 @@ export const MoviesView = memo(function MoviesView({
     />
   );
 
+  // The search and filter field, in the same two places.
+  const searchField = (onFocusChange?: (focused: boolean) => void) => (
+    <LibrarySearchField
+      query={search.query}
+      onQuery={search.setQuery}
+      onFocusChange={onFocusChange}
+      accessibilityLabel="Search your movies"
+      filter={{
+        onPress: () => setFilterSortOpen(true),
+        activeCount: tokens.length,
+        sort: {
+          icon: librarySortIcon(sort),
+          label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
+        },
+      }}
+    />
+  );
+
   const header = (
     <>
       {topSlot}
@@ -417,19 +439,7 @@ export const MoviesView = memo(function MoviesView({
 
       {tab === "library" && (
         <>
-          <LibrarySearchField
-            query={search.query}
-            onQuery={search.setQuery}
-            accessibilityLabel="Search your movies"
-            filter={{
-              onPress: () => setFilterSortOpen(true),
-              activeCount: tokens.length,
-              sort: {
-                icon: librarySortIcon(sort),
-                label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
-              },
-            }}
-          />
+          <InListSearch scroll={scroll}>{searchField()}</InListSearch>
           <FilterTokenRow tokens={tokens} />
         </>
       )}
@@ -475,7 +485,10 @@ export const MoviesView = memo(function MoviesView({
               <MovieQueue onLongPress={openQueueSheet} />
             </ScrollView>
           )}
-          <QuickReturnBar visible={scroll.titleVisible}>{toolbar}</QuickReturnBar>
+          <QuickReturnBar visible={scroll.titleVisible} onHeight={scroll.onBarHeight}>
+            {toolbar}
+            {tab === "library" && searchField(scroll.setTypingInBar)}
+          </QuickReturnBar>
         </View>
       </ScreenScrollProvider>
 

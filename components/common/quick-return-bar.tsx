@@ -8,17 +8,19 @@ import Animated, {
 } from "react-native-reanimated";
 
 /**
- * A copy of the screen's title row that slides in over the top of the list
+ * A copy of the screen's title row (and a library's search field) that slides in over the top of the list
  * when you scroll up, and away when you scroll down or reach the top (where
  * the real one is in view). Absolutely positioned: the parent must be the
  * list's own `flex-1` container. With Reduce Motion on it fades instead.
  */
 export function QuickReturnBar({
   visible,
+  onHeight,
   inGutter = true,
   children,
 }: {
   visible: boolean;
+  onHeight?: (height: number) => void;
   // The container already sits inside the screen's px-4 gutter (a library
   // list's), rather than spanning the full width (ScreenWrapper's overlay).
   inGutter?: boolean;
@@ -52,7 +54,12 @@ export function QuickReturnBar({
       accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
     >
-      <View onLayout={(e: LayoutChangeEvent) => setHeight(e.nativeEvent.layout.height)}>
+      <View
+        onLayout={(e: LayoutChangeEvent) => {
+          setHeight(e.nativeEvent.layout.height);
+          onHeight?.(e.nativeEvent.layout.height);
+        }}
+      >
         {children}
       </View>
     </Animated.View>
