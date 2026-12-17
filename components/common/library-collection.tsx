@@ -17,6 +17,7 @@ import { useUiScale, BASE_REM } from "@/hooks/use-ui-scale";
 import { fitTagBadges } from "@/lib/library-tags";
 import { BAR_TRACK_COLOR } from "@/lib/arr-poster-status";
 import type { LibraryViewMode } from "@/store/library-view-store";
+import { useScreenScrollProps } from "@/components/common/screen-scroll";
 
 /**
  * A library screen's scroll container, as list rows or a poster grid:
@@ -61,6 +62,7 @@ export function LibraryCollection<T>({
 }) {
   const { width: cellWidth, columns, gap } = usePosterCellLayout();
   const poster = mode === "poster";
+  const scrollProps = useScreenScrollProps();
 
   const emptyComponent = isLoading ? (
     poster ? (
@@ -100,6 +102,7 @@ export function LibraryCollection<T>({
       ListEmptyComponent={emptyComponent}
       refreshControl={refreshControl}
       contentContainerStyle={contentContainerStyle}
+      {...scrollProps}
       initialNumToRender={12}
       maxToRenderPerBatch={12}
       windowSize={5}

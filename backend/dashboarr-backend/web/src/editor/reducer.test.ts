@@ -49,6 +49,7 @@ describe("instances", () => {
         perInstance: { [id]: { radarrDownloaded: false }, other: { serviceOffline: false } },
         qbtMutedCategories: { [id]: ["x"] },
       },
+      issueBanners: { ...payload.issueBanners!, perInstance: { [id]: { health: "icon" }, other: { queue: "off" } } },
     };
     const out = removeInstance(payload, "radarr", id);
     expect(out.services.radarr.some((i) => i.id === id)).toBe(false);
@@ -57,6 +58,7 @@ describe("instances", () => {
     expect(out.dashboards[0]!.activeInstance).toEqual({});
     expect(out.notificationSettings!.perInstance).toEqual({ other: { serviceOffline: false } });
     expect(out.notificationSettings!.qbtMutedCategories).toEqual({});
+    expect(out.issueBanners!.perInstance).toEqual({ other: { queue: "off" } });
     expect(() => validateExportPayload(out)).not.toThrow();
   });
 });

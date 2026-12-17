@@ -3,7 +3,6 @@ import {
   queueIssueSeverity,
   queueIssueMessages,
   queueStatusLabel,
-  worstQueueSeverity,
   type ArrQueueIssueRecord,
 } from "@/lib/arr-queue-issues";
 
@@ -55,28 +54,6 @@ describe("queueIssueSeverity", () => {
     expect(
       queueIssueSeverity({ status: "failed", trackedDownloadStatus: "warning" }),
     ).toBe("error");
-  });
-});
-
-describe("worstQueueSeverity", () => {
-  it("returns null for an empty list or a clean list", () => {
-    expect(worstQueueSeverity([])).toBeNull();
-    expect(worstQueueSeverity([{ severity: null }, { severity: undefined }])).toBeNull();
-  });
-
-  it("prefers error over warning regardless of order", () => {
-    expect(
-      worstQueueSeverity([{ severity: "warning" }, { severity: "error" }]),
-    ).toBe("error");
-    expect(
-      worstQueueSeverity([{ severity: "error" }, { severity: "warning" }]),
-    ).toBe("error");
-  });
-
-  it("returns warning when that is the worst", () => {
-    expect(worstQueueSeverity([{ severity: null }, { severity: "warning" }])).toBe(
-      "warning",
-    );
   });
 });
 
