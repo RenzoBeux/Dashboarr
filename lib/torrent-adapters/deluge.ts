@@ -64,11 +64,7 @@ export const delugeTorrentAdapter: TorrentAdapter = {
     const queryClient = useQueryClient();
     const { instanceId: id, enabled } = useInstanceTarget("deluge", instanceId);
     const query = delugeTorrentsQuery(id);
-    const q = useQuery({
-      ...query,
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: enabled && !!id,
-    });
+    const q = useQuery({ ...query, enabled: enabled && !!id });
     const torrents = useMemo(
       () => (q.data ? applyFilterSort(q.data, opts) : []),
       [q.data, opts.filter, opts.sort],
@@ -103,7 +99,6 @@ export const delugeTorrentAdapter: TorrentAdapter = {
 
   torrentsQueryOptions: (instanceId: string) => ({
     ...delugeTorrentsQuery(instanceId),
-    refetchInterval: POLLING_INTERVALS.activeTorrents,
     select: (raw: unknown): UnifiedTorrent[] => raw as UnifiedTorrent[],
   }),
 

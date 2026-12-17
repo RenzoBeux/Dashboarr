@@ -46,6 +46,7 @@ export function transmissionTorrentsQueryOptions(instanceId: string | null) {
       return getTransmissionTorrents(instanceId ?? undefined, base);
     },
     select: selectTorrents,
+    refetchInterval: POLLING_INTERVALS.activeTorrents,
   };
 }
 

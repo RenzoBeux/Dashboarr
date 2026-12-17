@@ -53,20 +53,14 @@ function normalizeAuthorQuery(query: BinderyAuthorQuery): BinderyAuthorQuery {
   return out;
 }
 
-export function useBinderyAuthors(
-  query: BinderyAuthorQuery = {},
-  instanceId?: string,
-) {
+// Every author in the default order, for lookups. `{}` is the normalized default
+// query, so this shares the Library view's cache entry.
+export function useBinderyAuthors(instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("bindery", instanceId);
-  const normalized = normalizeAuthorQuery(query);
   return useQuery({
-    queryKey: ["bindery", id, "authors", normalized],
-    queryFn: () => getAuthors(normalized, id ?? undefined),
+    queryKey: ["bindery", id, "authors", {}],
+    queryFn: () => getAuthors({}, id ?? undefined),
     enabled: enabled && !!id,
-    // Sorting and filtering happen server-side, so a changed key means a new
-    // request. Hold the previous page so the grid doesn't blank on every chip
-    // tap (same reasoning as useRadarrSearch, #304).
-    placeholderData: keepPreviousData,
   });
 }
 
@@ -80,6 +74,8 @@ export function useBinderyLibrary(query: BinderyAuthorQuery = {}, instanceId?: s
     queryKey: ["bindery", id, "authors", normalized],
     queryFn: () => getAuthors(normalized, id ?? undefined),
     enabled: enabled && !!id,
+    // Sorting happens server-side, so a new sort is a new request. Hold the old
+    // list meanwhile, so the grid doesn't blank (#304).
     placeholderData: keepPreviousData,
     readSignature: () => getAuthorCount(id ?? undefined),
   });

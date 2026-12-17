@@ -25,19 +25,17 @@ function listSource(instanceId: string): string {
 const selectTorrents = (list: RtorrentList) => list.torrents;
 
 // The torrent list, shared by the Downloads tab and the dashboard card. Polls
-// build on the cached answer; an invalidated (pull-to-refresh, pause, delete, …)
-// or failed query starts over with a full read.
+// build on the cached answer; an invalidated one (after a pull-to-refresh, pause,
+// delete, … or a failed poll) is read in full.
 export function rtorrentTorrentsQuery(instanceId: string | null) {
   return queryOptions({
     queryKey: ["rtorrent", instanceId, "torrents", "all"],
     queryFn: ({ client, queryKey }) => {
       const state = client.getQueryState<RtorrentList>(queryKey);
-      const usable =
-        state && !state.isInvalidated && !state.error && state.fetchFailureCount === 0;
       return readRtorrentList(
         listSource(instanceId ?? ""),
         instanceId ?? undefined,
-        usable ? state.data : undefined,
+        state?.isInvalidated ? undefined : state?.data,
       );
     },
     select: selectTorrents,

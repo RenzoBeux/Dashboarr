@@ -6,7 +6,7 @@ import { getDemoResponse } from "@/lib/demo-data";
 import {
   applyChanges,
   canRequestChanges,
-  type TransmissionListTorrent,
+  type TransmissionChanges,
   type TransmissionTorrentList,
 } from "@/lib/transmission-list";
 import type {
@@ -340,11 +340,7 @@ function rawToUnified(raw: RawTorrent): UnifiedTorrent {
 async function fetchTorrents(
   instanceId?: string,
   ids?: "recently-active",
-): Promise<{
-  torrents: TransmissionListTorrent[];
-  removed: number[] | undefined;
-  sessionId: string | undefined;
-}> {
+): Promise<TransmissionChanges> {
   const { result, sessionId } = await transmissionRpcWithSession<{
     torrents?: RawTorrent[];
     removed?: number[];

@@ -260,18 +260,10 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     queries: rtInstances.map((inst) => rtorrentTorrentsQuery(inst.id)),
   });
   const transQueries = useQueries({
-    queries: transInstances.map((inst) => ({
-      ...transmissionTorrentsQueryOptions(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: transInstances.map((inst) => transmissionTorrentsQueryOptions(inst.id)),
   });
   const delugeQueries = useQueries({
-    queries: delugeInstances.map((inst) => ({
-      ...delugeTorrentsQuery(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: delugeInstances.map((inst) => delugeTorrentsQuery(inst.id)),
   });
   const posterMap = useTorrentPosterMap();
   const router = useRouter();

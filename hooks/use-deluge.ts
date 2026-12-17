@@ -56,6 +56,7 @@ export function delugeTorrentsQuery(id: string | null | undefined) {
         id ?? undefined,
       );
     },
+    refetchInterval: POLLING_INTERVALS.activeTorrents,
   };
 }
 

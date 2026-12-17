@@ -82,8 +82,7 @@ interface SessionEntry {
   jwt: string | null;
   isAdmin: boolean | null;
   loginPromise: Promise<NavidromeLoginResponse> | null;
-  /** The last getArtists totals, see cachedArtistCounts. */
-  artistCounts: CachedArtistCounts | null;
+  artistCounts?: CachedArtistCounts;
 }
 
 // One entry per Navidrome instance UUID. In-memory only, like Deluge's: the
@@ -95,13 +94,7 @@ const sessions = new Map<string, SessionEntry>();
 function entryFor(instanceId: string): SessionEntry {
   let entry = sessions.get(instanceId);
   if (!entry) {
-    entry = {
-      salt: randomSalt(),
-      jwt: null,
-      isAdmin: null,
-      loginPromise: null,
-      artistCounts: null,
-    };
+    entry = { salt: randomSalt(), jwt: null, isAdmin: null, loginPromise: null };
     sessions.set(instanceId, entry);
   }
   return entry;

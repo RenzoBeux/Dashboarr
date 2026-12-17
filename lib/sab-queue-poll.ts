@@ -1,13 +1,12 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { SabQueue, SabQueueSlot } from "@/lib/types";
 import {
-  SAB_QUEUE_PAGE_SIZE,
-  SAB_SNAPSHOT_MAX_AGE_PER_PAGE_MS,
   SabQueueChangedError,
   isSabSlotActive,
   readSabQueueSnapshot,
   sabQueuePageRequest,
   sabQueueSnapshotKey,
+  sabSnapshotNeedsRead,
   sabWindowAgrees,
   withSabQueueEtas,
   type SabQueueQuery,
@@ -46,22 +45,19 @@ export async function pollSabQueue(
   const state = client.getQueryState<SabQueueSnapshot>(snapshotKey);
   const held = state?.isInvalidated ? undefined : state?.data;
   let head: SabQueue | undefined;
-  if (held) {
-    const pages = Math.max(1, Math.ceil(held.slots.length / SAB_QUEUE_PAGE_SIZE));
-    if (Date.now() - state!.dataUpdatedAt < pages * SAB_SNAPSHOT_MAX_AGE_PER_PAGE_MS) {
-      const { start, limit } = pollWindow(held.slots);
-      const polled = await read({ start, limit });
-      const live = new Map((polled.slots ?? []).map((slot) => [slot.nzo_id, slot]));
-      const slots = held.slots.map((slot, index) => ({ ...(live.get(slot.nzo_id) ?? slot), index }));
-      if (
-        sabWindowAgrees(held, polled, start, limit) &&
-        slots.every((slot, i) => slot.status === held.slots[i].status)
-      ) {
-        return { ...polled, slots: withSabQueueEtas(slots, polled) };
-      }
-      // Fewer jobs than asked for, from the top: the poll is the whole queue.
-      if (start === 0 && live.size < limit) head = polled;
+  if (held && !sabSnapshotNeedsRead(held, state!.dataUpdatedAt, 0, [], Date.now())) {
+    const { start, limit } = pollWindow(held.slots);
+    const polled = await read({ start, limit });
+    const live = new Map((polled.slots ?? []).map((slot) => [slot.nzo_id, slot]));
+    const slots = held.slots.map((slot, index) => ({ ...(live.get(slot.nzo_id) ?? slot), index }));
+    if (
+      sabWindowAgrees(held, polled, start, limit) &&
+      slots.every((slot, i) => slot.status === held.slots[i].status)
+    ) {
+      return { ...polled, slots: withSabQueueEtas(slots, polled) };
     }
+    // Fewer jobs than asked for, from the top: the poll is the whole queue.
+    if (start === 0 && live.size < limit) head = polled;
   }
 
   head ??= await read(sabQueuePageRequest(0));
