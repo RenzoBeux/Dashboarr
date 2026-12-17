@@ -161,8 +161,7 @@ function IndexersScreenInner() {
   const StatsBody = config.Stats;
   const HistoryBody = config.History;
 
-  // The title row: at the top of the page, and again in the bar that comes
-  // back when scrolling up.
+  // Shown at the top of the page and again in the QuickReturnBar.
   const titleRow = (
     <View className="flex-row items-center justify-between">
       <ServiceHeader className="shrink" name="Indexers" online={health?.online} serviceId={activeSource} />

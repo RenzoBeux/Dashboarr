@@ -314,11 +314,10 @@ export interface NotificationSettings {
 
 
 
-// v66: how health-check and stuck-queue issues show on the *arr screens
-// (Radarr, Sonarr, Lidarr, Prowlarr, Bindery). "banner" = a slim banner above
-// the list, "icon" = only the count on the header's issues icon, "off" = not
-// shown on that screen at all. App-only: the backend never reads it, which is
-// why it is not part of NotificationSettings.
+// v66: how health and queue issues show on the *arr screens. "banner" = a slim
+// banner above the list, "icon" = only counted on the header's issues icon,
+// "off" = not shown there at all. Not in NotificationSettings because the
+// backend never reads it.
 export type IssueBannerMode = "banner" | "icon" | "off";
 export type IssueBannerKind = "health" | "queue";
 

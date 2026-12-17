@@ -149,8 +149,7 @@ export function useTestAllForHealth() {
     onSuccess: (_outcome, { serviceId, instanceId }) => {
       const refetch = () =>
         queryClient.invalidateQueries({ queryKey: [serviceId, instanceId, "health"] });
-      // The results show right away; the health list follows once *arr has
-      // re-run its checks (it would otherwise keep the old warning for hours).
+      // The results show right away; the health list follows after the recheck.
       recheckArrHealth(serviceId, instanceId).then(refetch, refetch);
     },
   });
@@ -166,8 +165,7 @@ export function useArrInstanceHealth(
   serviceId: ArrHealthServiceId | null,
   instanceId?: string,
 ) {
-  // Hooks run unconditionally; with no service the fallback kind is read but
-  // the query stays disabled.
+  // "radarr" is only a placeholder: without a service the query is disabled.
   const { instanceId: id, enabled } = useInstanceTarget(serviceId ?? "radarr", instanceId);
   return useQuery({
     queryKey: [serviceId, id, "health"],

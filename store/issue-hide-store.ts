@@ -6,11 +6,8 @@ const STORAGE_KEY = "ui.issueHide";
 
 // What the user hid on the *arr screens: whole banners (`<instance>:health`,
 // `<instance>:queue`), single health checks (`<instance>:health:<source>`) and
-// single stuck grabs (`<instance>:queue:<id>`).
-// On this phone only, like the other display preferences: backups don't carry
-// it. Hiding a whole banner for good is not stored here; it sets the instance's
-// issue banner override to Icon (config-store), so settings stay the one place
-// that says "never show this as a banner".
+// single stuck grabs (`<instance>:queue:<id>`). On this phone only, not in
+// backups. "Always hide" on a banner is a setting instead (config-store).
 interface IssueHidePrefs {
   rules: Record<string, HideRule>;
 }
@@ -35,9 +32,8 @@ function isRule(v: unknown): v is HideRule {
   return false;
 }
 
-// A download that left the queue leaves its rule behind. A queue read can come
-// back without it for a moment (the service restarted), so that is no reason to
-// drop the rule; only the oldest ones go, once there are this many.
+// A download that left the queue leaves its rule behind. It may only be missing
+// for a moment (the service restarted), so just the oldest rules over this cap go.
 const MAX_QUEUE_ITEM_RULES = 50;
 
 function capQueueItemRules(rules: Record<string, HideRule>): Record<string, HideRule> {

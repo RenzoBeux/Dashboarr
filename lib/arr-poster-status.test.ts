@@ -523,6 +523,9 @@ describe("queueEtaLabel", () => {
       "ETA 01:02:03",
     );
     expect(queueEtaLabel({ status: "queued" })).toBeUndefined();
+  });
+
+  it("is nothing once the download is done", () => {
     expect(queueEtaLabel({ status: "completed", timeleft: "00:00:00" })).toBeUndefined();
   });
 

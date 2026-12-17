@@ -123,7 +123,6 @@ export function ScreenWrapper({
         <View className="flex-1">
           <KeyboardAwareScrollView
             onScroll={onScroll}
-            scrollEventThrottle={onScroll ? 16 : undefined}
             className="flex-1"
             contentContainerClassName={edgeToEdge ? "" : "px-4 pt-2"}
             contentContainerStyle={{ paddingBottom: scrollPaddingBottom }}

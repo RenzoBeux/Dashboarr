@@ -360,8 +360,7 @@ export const MoviesView = memo(function MoviesView({
     />
   );
 
-  // The title row: in the list header, and again in the bar that comes back
-  // when scrolling up.
+  // Shown in the list header and again in the QuickReturnBar.
   const toolbar = (
     <LibraryToolbar
       title="Movies"
@@ -390,7 +389,7 @@ export const MoviesView = memo(function MoviesView({
     />
   );
 
-  // The search and filter field, in the same two places.
+  // Same two places.
   const searchField = (onFocusChange?: (focused: boolean) => void) => (
     <LibrarySearchField
       query={search.query}

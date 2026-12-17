@@ -269,8 +269,7 @@ export const MusicView = memo(function MusicView({
     />
   );
 
-  // The title row: in the list header, and again in the bar that comes back
-  // when scrolling up.
+  // Shown in the list header and again in the QuickReturnBar.
   const toolbar = (
     <View className="flex-row items-center justify-between">
       <ServiceHeader className="shrink" name="Music" online={lidarrHealth?.online} serviceId="lidarr" />

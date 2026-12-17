@@ -264,14 +264,10 @@ export async function testAllForHealthSource(
   return summarizeTestAll(results, target, names);
 }
 
-// *arr only recalculates /health on its own schedule or after certain events,
-// so a passing Test all leaves the stale "Unable to communicate" warning up.
-// A CheckHealth command sent through the API counts as a manual trigger and
-// re-runs every check (Servarr's HealthCheckService), as the Status page's
-// button does. It runs asynchronously: wait for it so the refetch that follows
-// sees the new result. A slow download client stretches it: a qBittorrent
-// whose torrent list is slow to load kept one run going for over a minute.
-// Gives up quietly after the same 2 minutes as Test all.
+// *arr only re-runs its health checks on its own schedule, so after a passing
+// Test all the old warning stays in /health for hours. The CheckHealth command
+// re-runs them all in the background: wait for it, so the next refetch sees the
+// new result. A slow download client can stretch it to over a minute.
 const RECHECK_TIMEOUT_MS = TEST_ALL_TIMEOUT_MS;
 const RECHECK_POLL_MS = 1_000;
 

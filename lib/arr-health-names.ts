@@ -1,8 +1,7 @@
-// Plain names for the *arr System > Health checks. The API reports each issue's
-// `source` as the C# class that raised it ("IndexerLongTermStatusCheck"), which
-// reads like an internal id. The *arr web UI never shows it either: it only
-// prints the message. Taken from src/NzbDrone.Core/HealthCheck/Checks in
-// Radarr, Sonarr, Lidarr and Prowlarr (develop branches, Dec 2026).
+// Plain names for the *arr System > Health checks. The API only gives the C#
+// class that raised an issue ("IndexerLongTermStatusCheck"). Taken from
+// src/NzbDrone.Core/HealthCheck/Checks in Radarr, Sonarr, Lidarr and Prowlarr
+// (develop branches, Dec 2026).
 
 const NAMES: Record<string, string> = {
   AllowedHostsCheck: "Allowed hosts",

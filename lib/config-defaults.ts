@@ -53,7 +53,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   cleanuparrCleaned: false,
 };
 
-// v66: every issue gets a banner, as before the setting existed.
+// v66: every issue gets a banner.
 export const DEFAULT_ISSUE_BANNER_SETTINGS: IssueBannerSettings = {
   health: "banner",
   queue: "banner",
