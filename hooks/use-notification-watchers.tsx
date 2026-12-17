@@ -18,6 +18,7 @@ import { useBackendStore } from "@/store/backend-store";
 import type { ServiceId } from "@/lib/constants";
 import { useEnabledInstances } from "@/hooks/use-instance-target";
 import { sendLocalNotification } from "@/lib/notifications";
+import { offlineAlert, type OfflineInstance } from "@/lib/offline-alert";
 import { shouldNotifyForInstance } from "@/lib/notification-categories";
 import {
   diffGrabRecords,
@@ -624,6 +625,7 @@ function ServiceHealthWatcher({
     const prev = prevHealth.current;
     const store = useConfigStore.getState();
     const currentMap = new Map<string, boolean>();
+    const wentOffline: OfflineInstance[] = [];
     for (const kind of health) {
       for (const inst of kind.instances) {
         const key = `${kind.id}:${inst.instanceId}`;
@@ -660,20 +662,18 @@ function ServiceHealthWatcher({
             inst.online === false &&
             shouldNotifyForInstance("serviceOffline", inst.instanceId, settings)
           ) {
-            sendLocalNotification({
-              title: "Service offline",
-              body: `${inst.instanceName} is unreachable`,
-              data: {
-                type: "health",
-                serviceId: kind.id,
-                instanceId: inst.instanceId,
-              },
+            wentOffline.push({
+              serviceId: kind.id,
+              instanceId: inst.instanceId,
+              instanceName: inst.instanceName,
             });
           }
         }
       }
     }
     prevHealth.current = currentMap;
+    const alert = offlineAlert(wentOffline);
+    if (alert) sendLocalNotification(alert);
   }, [health, gate.backendActive, gate.hydrated, gate.enabled, settings]);
 
   return null;
