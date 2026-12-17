@@ -319,6 +319,9 @@ export const SERVICE_DEFAULTS: Record<
 export const POLLING_INTERVALS = {
   transferSpeed: 2000,
   activeTorrents: 5000,
+  // Between two full reads of a torrent list, polls only read what changed. The
+  // full one catches what those miss, such as a label edited elsewhere.
+  torrentFullList: 5 * 60_000,
   serviceHealth: 30000,
   queue: 30000,
   calendar: 60000,

@@ -3,8 +3,14 @@ import {
   buildMethodCall,
   buildSystemMulticall,
   parseMethodResponse,
+  XmlRpcFault,
   type XmlRpcParam,
 } from "@/lib/xmlrpc";
+import {
+  canReadChanges,
+  mergeRtorrentChanges,
+  type RtorrentList,
+} from "@/lib/rtorrent-list";
 import type {
   TorrentGlobalStats,
   TorrentStatus,
@@ -178,6 +184,66 @@ export async function getRtorrentTorrents(
   const rows = (await rpc("d.multicall2", args, instanceId)) as unknown[];
   if (!Array.isArray(rows)) return [];
   return rows.map((r) => rowToUnified(r as unknown[]));
+}
+
+// Torrents whose row can differ from the last answer: transferring, being
+// checked, started/stopped/added in the last 45 s (by the server's clock), or
+// running and unfinished. The 45 s cover the longest gap canReadChanges allows
+// plus a request timeout. The inner quotes are needed: without them rtorrent
+// reads the commas as further `or` arguments and silently matches nothing.
+const CHANGED_FILTER =
+  "or={d.down.rate=,d.up.rate=,d.hashing=,d.is_hash_checking=," +
+  '"elapsed.less=$d.state_changed=,45","and={d.is_active=,not=$d.complete=}"}';
+
+// Null when the server can't answer it (d.multicall.filtered is 0.9.8+).
+async function getRtorrentChanges(
+  instanceId?: string,
+): Promise<{ count: number; changed: UnifiedTorrent[] } | null> {
+  let res: unknown;
+  try {
+    res = await rpcMulticall(
+      [
+        { method: "view.size", params: [str(""), str("main")] },
+        {
+          method: "d.multicall.filtered",
+          params: [str(""), str("main"), str(CHANGED_FILTER), ...D_FIELDS.map((f) => str(f))],
+        },
+      ],
+      instanceId,
+    );
+  } catch (e) {
+    if (e instanceof XmlRpcFault) return null;
+    throw e;
+  }
+  // Each entry is [value], or a fault struct.
+  const [size, rows] = (Array.isArray(res) ? res : []).map((e) =>
+    Array.isArray(e) ? e[0] : undefined,
+  );
+  if (typeof size !== "number" || !Array.isArray(rows)) return null;
+  return { count: size, changed: rows.map((r) => rowToUnified(r as unknown[])) };
+}
+
+// The polled list: a small request laid over `previous` where that is safe, the
+// full list otherwise. Leave `previous` out to force a full read.
+export async function readRtorrentList(
+  source: string,
+  instanceId?: string,
+  previous?: RtorrentList,
+): Promise<RtorrentList> {
+  let fullOnly = previous?.source === source && previous.fullOnly;
+  const readAt = Date.now();
+  if (previous && canReadChanges(previous, source, readAt)) {
+    const changes = await getRtorrentChanges(instanceId);
+    if (changes) {
+      const torrents = mergeRtorrentChanges(previous.torrents, changes.changed, changes.count);
+      if (torrents) return { ...previous, torrents, readAt };
+    } else {
+      fullOnly = true;
+    }
+  }
+  const fullAt = Date.now();
+  const torrents = await getRtorrentTorrents(instanceId);
+  return { torrents, source, readAt: fullAt, fullAt, fullOnly };
 }
 
 // --- Global stats ---

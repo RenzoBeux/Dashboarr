@@ -12,6 +12,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { rtorrentTorrentsQuery } from "@/hooks/use-rtorrent";
 import { useTorrentPosterMap } from "@/hooks/use-torrent-poster-map";
 import { useWorkspaceScopedInstances } from "@/hooks/use-workspace-instances";
 import { lightHaptic } from "@/lib/haptics";
@@ -32,7 +33,6 @@ import {
   type QBTorrentFilter,
   type GetTorrentsOptions,
 } from "@/services/qbittorrent-api";
-import { getRtorrentTorrents } from "@/services/rtorrent-api";
 import { getTransmissionTorrents } from "@/services/transmission-api";
 import { getDelugeTorrents } from "@/services/deluge-api";
 import { qbittorrentTorrentAdapter } from "@/lib/torrent-adapters/qbittorrent";
@@ -239,8 +239,8 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     settings.instanceIds,
   );
   // rtorrent has no per-widget instance binding yet (phase 2) — include every
-  // attached enabled rtorrent instance, fetched in full (rtorrent returns the
-  // whole library in one call) and classified/sorted/capped client-side below.
+  // attached enabled rtorrent instance with its whole library, classified/
+  // sorted/capped client-side below.
   const rtInstances = useWorkspaceScopedInstances("rtorrent", undefined);
   // Transmission, like rtorrent, has no per-widget instance binding yet and
   // returns the whole library in one torrent-get call.
@@ -258,12 +258,7 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     })),
   });
   const rtQueries = useQueries({
-    queries: rtInstances.map((inst) => ({
-      queryKey: ["rtorrent", inst.id, "torrents", "all"] as const,
-      queryFn: () => getRtorrentTorrents(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: rtInstances.map((inst) => rtorrentTorrentsQuery(inst.id)),
   });
   const transQueries = useQueries({
     queries: transInstances.map((inst) => ({

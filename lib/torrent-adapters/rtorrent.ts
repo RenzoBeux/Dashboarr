@@ -6,10 +6,9 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
-import { useRtorrentGlobalStats } from "@/hooks/use-rtorrent";
+import { rtorrentTorrentsQuery, useRtorrentGlobalStats } from "@/hooks/use-rtorrent";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
-  getRtorrentTorrents,
   getRtorrentGlobalStats,
   startTorrents,
   stopTorrents,
@@ -27,12 +26,11 @@ import type {
   TorrentGlobalStats,
   TorrentListFilter,
   TorrentListResult,
-  UnifiedTorrent,
 } from "@/lib/torrent-adapter";
 
-// rtorrent fetches the whole library in one d.multicall2, so filter + sort are
-// applied client-side via the shared applyFilterSort helper (the qBittorrent
-// adapter does these server-side). The list query key deliberately omits the
+// The list query always holds the whole library, so filter + sort are applied
+// client-side via the shared applyFilterSort helper (the qBittorrent adapter
+// does these server-side). The list query key deliberately omits the
 // filter/sort so changing them never triggers a refetch — the Usenet-view model.
 
 export const rtorrentTorrentAdapter: TorrentAdapter = {
@@ -54,12 +52,9 @@ export const rtorrentTorrentAdapter: TorrentAdapter = {
 
   useTorrents: (opts: TorrentListFilter, instanceId?: string): TorrentListResult => {
     const { instanceId: id, enabled } = useInstanceTarget("rtorrent", instanceId);
-    const q = useQuery({
-      queryKey: ["rtorrent", id, "torrents", "all"],
-      queryFn: () => getRtorrentTorrents(id ?? undefined),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: enabled && !!id,
-    });
+    const queryClient = useQueryClient();
+    const options = rtorrentTorrentsQuery(id);
+    const q = useQuery({ ...options, enabled: enabled && !!id });
     const torrents = useMemo(
       () => (q.data ? applyFilterSort(q.data, opts) : []),
       [q.data, opts.filter, opts.sort],
@@ -74,7 +69,8 @@ export const rtorrentTorrentAdapter: TorrentAdapter = {
       isFetchingNextPage: false,
       isFetchNextPageError: false,
       fetchNextPage: () => {},
-      refetch: () => q.refetch(),
+      // Invalidating (rather than q.refetch) makes this a full read.
+      refetch: () => queryClient.invalidateQueries({ queryKey: options.queryKey }),
     };
   },
 
@@ -92,12 +88,8 @@ export const rtorrentTorrentAdapter: TorrentAdapter = {
     select: (raw: unknown): TorrentGlobalStats => raw as TorrentGlobalStats,
   }),
 
-  torrentsQueryOptions: (instanceId: string) => ({
-    queryKey: ["rtorrent", instanceId, "torrents", "all"],
-    queryFn: () => getRtorrentTorrents(instanceId) as Promise<unknown>,
-    refetchInterval: POLLING_INTERVALS.activeTorrents,
-    select: (raw: unknown): UnifiedTorrent[] => raw as UnifiedTorrent[],
-  }),
+  torrentsQueryOptions: (instanceId: string) =>
+    rtorrentTorrentsQuery(instanceId) as ReturnType<TorrentAdapter["torrentsQueryOptions"]>,
 
   usePauseTorrent: (instanceId?: string) => {
     const queryClient = useQueryClient();
