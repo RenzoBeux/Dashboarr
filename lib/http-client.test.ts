@@ -971,6 +971,28 @@ describe("testServiceConnection — auth-proxy detection (#239)", () => {
     expect(result.kind).toBe("unreachable");
   });
 
+  it.each(["tracearr", "jellyfin", "emby", "plex", "jellystat", "maintainerr"] as const)(
+    "reports unreachable when the %s probe gets a login page, ok otherwise",
+    async (serviceId) => {
+      const answer = (contentType: string, body: string) => ({
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        headers: new Headers({ "content-type": contentType }),
+        json: async () => ({}),
+        text: async () => body,
+      });
+      const form = { url: "http://service.local", apiKey: "k" };
+      fetchSpy.mockResolvedValueOnce(answer("text/html; charset=utf-8", "<!doctype html><html></html>"));
+      expect((await testServiceConnection(serviceId, form)).kind).toBe("unreachable");
+      fetchSpy.mockResolvedValueOnce(
+        // Maintainerr labels its JSON text/html.
+        answer(serviceId === "maintainerr" ? "text/html" : "application/json", '{"status":"ok"}'),
+      );
+      expect((await testServiceConnection(serviceId, form)).kind).toBe("ok");
+    },
+  );
+
   it("reports ok when the *arr probe gets JSON (the default mock)", async () => {
     const result = await testServiceConnection("radarr", {
       url: "http://radarr.local:7878",
