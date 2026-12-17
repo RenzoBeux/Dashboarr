@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { AppState, Platform } from "react-native";
 import { requestWidgetUpdate } from "react-native-android-widget";
+import { focusManager } from "@tanstack/react-query";
+import { POLLING_INTERVALS } from "@/lib/constants";
 import { useConfigStore } from "@/store/config-store";
 import { queryClient } from "@/lib/query-client";
 import { fetchAgenda } from "@/widgets/fetch-agenda";
@@ -25,6 +27,8 @@ import { publishIosWidgetSnapshot } from "@/widgets/ios-widget";
 
 const DEBOUNCE_MS = 2000;
 const IOS_MIN_INTERVAL_MS = 60_000;
+// Longer than a visible calendar's own poll needs to trigger a push.
+const OVERDUE_MS = 1.5 * POLLING_INTERVALS.calendar;
 
 function isCalendarQueryKey(key: readonly unknown[]): boolean {
   return (
@@ -78,6 +82,14 @@ export function useWidgetRefresh() {
       if (Array.isArray(key) && isCalendarQueryKey(key)) schedule();
     });
 
+    // A hidden screen doesn't poll (lib/screen-query-client.ts), so while the
+    // calendar is open on one, nothing settles and the widget would fall behind.
+    const keepUp = setInterval(() => {
+      if (!focusManager.isFocused() || Date.now() - lastPush.current < OVERDUE_MS) return;
+      const calendars = queryClient.getQueryCache().findAll({ type: "active" });
+      if (calendars.some((query) => isCalendarQueryKey(query.queryKey))) schedule();
+    }, POLLING_INTERVALS.calendar);
+
     const unsubscribeSources = subscribeToWidgetSources(schedule);
 
     const appStateSub = AppState.addEventListener("change", (status) => {
@@ -88,6 +100,7 @@ export function useWidgetRefresh() {
 
     return () => {
       unsub();
+      clearInterval(keepUp);
       unsubscribeSources();
       appStateSub.remove();
       if (timer.current) clearTimeout(timer.current);
