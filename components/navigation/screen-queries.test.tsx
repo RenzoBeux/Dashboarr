@@ -11,6 +11,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { ScreenQueries } from "@/components/navigation/screen-queries";
 import { AppStack } from "@/components/navigation/app-stack";
 import { SHARED_TAB_LAYOUT, listAppRouteFiles } from "@/lib/testing/app-route-files";
 
@@ -52,11 +53,14 @@ function show(name: string, data: string | undefined) {
 const last = (name: string) => shown[name][shown[name].length - 1];
 
 let openModal: (open: boolean) => void;
+let showPage: (visible: boolean) => void;
 let screenClient: QueryClient;
 
 function Dashboard() {
   const [open, setOpen] = useState(false);
   openModal = setOpen;
+  const [pageVisible, setPageVisible] = useState(true);
+  showPage = setPageVisible;
   screenClient = useQueryClient();
   const speed = useQuery({
     queryKey: ["speed"],
@@ -77,15 +81,26 @@ function Dashboard() {
   });
   useQuery({ queryKey: ["health"], queryFn: fetchFrom("health"), refetchInterval: 2000 });
   useQuery({ queryKey: ["shared"], queryFn: fetchFrom("shared"), refetchInterval: 2000 });
-  // Like Radarr's library: no interval, and stale after the default 5 s.
+  // Like a lookup in Radarr's library: no interval, and stale after the default 5 s.
   useQuery({ queryKey: ["library"], queryFn: fetchFrom("library") });
-  // Like Bazarr's library: stale long before its next poll.
+  // Like the calendar: stale long before its next poll.
   useQuery({ queryKey: ["slow"], queryFn: fetchFrom("slow"), refetchInterval: 60_000 });
   return (
-    <Modal visible={open}>
-      <Sheet />
-    </Modal>
+    <>
+      <Modal visible={open}>
+        <Sheet />
+      </Modal>
+      <ScreenQueries visible={pageVisible}>
+        <Page />
+      </ScreenQueries>
+    </>
   );
+}
+
+// Like one page of the Library pager.
+function Page() {
+  useQuery({ queryKey: ["page"], queryFn: fetchFrom("page"), refetchInterval: 2000 });
+  return null;
 }
 
 function Sheet() {
@@ -280,6 +295,23 @@ describe("a hidden screen's polling", () => {
     await go(() => openModal(true));
     await pass(500);
     expect(await count(60_000)).toMatchObject({ speed: FULL_SPEED, sheet: FULL_SPEED });
+  });
+
+  it("stops a page out of view on a visible screen, and both behind another tab", async () => {
+    await start();
+    expect((await count(60_000)).page).toBe(FULL_SPEED);
+    await go(() => showPage(false));
+    await pass(500);
+    const paged = await count(60_000);
+    expect(paged).not.toHaveProperty("page");
+    expect(paged.speed).toBe(FULL_SPEED);
+
+    const before = requests.page;
+    await go(() => showPage(true));
+    expect(requests.page - before).toBe(1);
+    await go(() => router.navigate("/settings"));
+    await pass(500);
+    expect(await count(60_000)).not.toHaveProperty("page");
   });
 
   it("still refetches a hidden screen when its data is invalidated", async () => {

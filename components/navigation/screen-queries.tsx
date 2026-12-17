@@ -6,11 +6,18 @@ import { createScreenQueryClient } from "@/lib/screen-query-client";
 /**
  * Stops the polling of one screen's queries while another tab or a pushed
  * screen covers it (lib/screen-query-client.ts). Modals don't change focus, so
- * the screen behind one keeps polling.
+ * the screen behind one keeps polling. `visible`: for a part of a screen that can
+ * itself be out of view, like a page of the Library pager.
  */
-function ScreenQueries({ children }: { children: ReactNode }) {
+export function ScreenQueries({
+  visible = true,
+  children,
+}: {
+  visible?: boolean;
+  children: ReactNode;
+}) {
   const parent = useQueryClient();
-  const focused = useIsFocused();
+  const focused = useIsFocused() && visible;
   const [{ client, setFocused }] = useState(() => createScreenQueryClient(parent, focused));
 
   useEffect(() => setFocused(focused), [setFocused, focused]);
