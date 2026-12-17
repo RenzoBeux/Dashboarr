@@ -6,11 +6,14 @@ import {
   type UseQueryResult,
 } from "@tanstack/react-query";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
-import { useDelugeGlobalStats, invalidateDelugeTorrents } from "@/hooks/use-deluge";
+import {
+  delugeTorrentsQuery,
+  invalidateDelugeTorrents,
+  useDelugeGlobalStats,
+} from "@/hooks/use-deluge";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   getDelugeGlobalStats,
-  getDelugeTorrents,
   pauseDelugeTorrents,
   resumeDelugeTorrents,
   removeDelugeTorrents,
@@ -30,13 +33,13 @@ import type {
   UnifiedTorrent,
 } from "@/lib/torrent-adapter";
 
-// Deluge's core.get_torrents_status returns the whole library in one call with
-// no server-side paging or sort, so the list mirrors rtorrent/Transmission
-// (fetch-all + client-side applyFilterSort). The detail screen and per-torrent
-// ratio limits mirror Transmission. What Deluge does NOT have is a turtle mode
-// (no alt-speed anywhere in its core) or qBittorrent-style categories — its
-// Label plugin is optional, single-valued and has to pre-create every label, so
-// it stays out of the category filter the same way rtorrent's custom1 does.
+// Deluge's core.get_torrents_status has no server-side paging or sort, so the
+// list mirrors rtorrent/Transmission (whole library + client-side
+// applyFilterSort). The detail screen and per-torrent ratio limits mirror
+// Transmission. What Deluge does NOT have is a turtle mode (no alt-speed
+// anywhere in its core) or qBittorrent-style categories — its Label plugin is
+// optional, single-valued and has to pre-create every label, so it stays out of
+// the category filter the same way rtorrent's custom1 does.
 export const delugeTorrentAdapter: TorrentAdapter = {
   serviceId: "deluge",
   displayName: "Deluge",
@@ -58,10 +61,11 @@ export const delugeTorrentAdapter: TorrentAdapter = {
       : `/deluge/${hash}`,
 
   useTorrents: (opts: TorrentListFilter, instanceId?: string): TorrentListResult => {
+    const queryClient = useQueryClient();
     const { instanceId: id, enabled } = useInstanceTarget("deluge", instanceId);
+    const query = delugeTorrentsQuery(id);
     const q = useQuery({
-      queryKey: ["deluge", id, "torrents", "all"],
-      queryFn: () => getDelugeTorrents(id ?? undefined),
+      ...query,
       refetchInterval: POLLING_INTERVALS.activeTorrents,
       enabled: enabled && !!id,
     });
@@ -78,7 +82,8 @@ export const delugeTorrentAdapter: TorrentAdapter = {
       isFetchingNextPage: false,
       isFetchNextPageError: false,
       fetchNextPage: () => {},
-      refetch: () => q.refetch(),
+      // Invalidate instead of q.refetch(), so a pull-to-refresh reads everything.
+      refetch: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
     };
   },
 
@@ -97,8 +102,7 @@ export const delugeTorrentAdapter: TorrentAdapter = {
   }),
 
   torrentsQueryOptions: (instanceId: string) => ({
-    queryKey: ["deluge", instanceId, "torrents", "all"],
-    queryFn: () => getDelugeTorrents(instanceId) as Promise<unknown>,
+    ...delugeTorrentsQuery(instanceId),
     refetchInterval: POLLING_INTERVALS.activeTorrents,
     select: (raw: unknown): UnifiedTorrent[] => raw as UnifiedTorrent[],
   }),
