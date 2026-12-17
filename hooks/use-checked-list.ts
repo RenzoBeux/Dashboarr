@@ -6,6 +6,7 @@ import {
   type UseQueryOptions,
 } from "@tanstack/react-query";
 import { POLLING_INTERVALS } from "@/lib/constants";
+import { isYoungerThan } from "@/lib/utils";
 
 // A hanging check must not hold up the list that waits for it.
 const CHECK_TIMEOUT_MS = 5000;
@@ -61,7 +62,7 @@ export function useCheckedList<T>({
       const changed = signature !== null && (signature !== loaded() || !!state?.isInvalidated);
       const old =
         !!state?.dataUpdatedAt &&
-        Date.now() - state.dataUpdatedAt >= POLLING_INTERVALS.libraryReload;
+        !isYoungerThan(state.dataUpdatedAt, POLLING_INTERVALS.libraryReload, Date.now());
       if (!changed && !old) return loaded();
       // The view's own refetch: the query may hold a lookup's plain queryFn.
       await list.refetch({ throwOnError: true, cancelRefetch: false });

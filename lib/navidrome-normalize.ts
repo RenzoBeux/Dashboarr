@@ -2,6 +2,7 @@ import { md5 } from "@noble/hashes/legacy.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { randomHex } from "@/lib/random";
+import { isYoungerThan } from "@/lib/utils";
 
 // Pure Navidrome/Subsonic helpers. No store, no http-client, no React — so
 // lib/http-client.ts can import subsonicToken/subsonicErrorMessage for its
@@ -221,7 +222,7 @@ export function artistCountsDue(
 ): boolean {
   if (scan.lastScan !== cached.lastScan) return true;
   const maxAge = scan.scanning ? ARTIST_COUNTS_SCANNING_MAX_AGE : ARTIST_COUNTS_IDLE_MAX_AGE;
-  return now - cached.loadedAt >= maxAge;
+  return !isYoungerThan(cached.loadedAt, maxAge, now);
 }
 
 /**
