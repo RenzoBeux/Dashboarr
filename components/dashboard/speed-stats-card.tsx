@@ -279,8 +279,6 @@ export function SpeedStatsCard({ slotId }: WidgetComponentProps) {
     if (!q.data) continue;
     dlSpeed += q.data.dl_info_speed;
     upSpeed += q.data.up_info_speed;
-    // alltime persists across restarts, session resets on each qBit start. The
-    // widget's `totalsScope` setting picks which subtitle(s) to render (#104).
     if (q.data.alltime_dl === null || q.data.alltime_ul === null) alltimeKnown = false;
     dlAlltime += q.data.alltime_dl ?? 0;
     upAlltime += q.data.alltime_ul ?? 0;

@@ -322,30 +322,51 @@ const FULL_ANSWER_TIMEOUT_MS = 60_000;
 // failed it is likely struggling.
 const FULL_ANSWER_RETRY_MS = 10 * 60 * 1000;
 
+// Often enough to notice a restart that happened while the app was closed.
+const LIFETIME_SAVE_MS = 60_000;
+
+interface Lifetime {
+  base: LifetimeBase | null;
+  // When `base` was last stored.
+  savedAt: number;
+  // When the full answer in flight, or the last failed one, was asked for.
+  askedAt: number;
+  // Number of the newest request that `base` takes into account.
+  request: number;
+}
+
 const lifetimeKey = (id: string) => `qbittorrent.lifetime.${id}`;
-const lifetimeBases = new Map<string, LifetimeBase | null>();
-// When the last full answer was asked for. One at a time per instance.
-const fullAnswerAt = new Map<string, number>();
+const lifetimes = new Map<string, Lifetime>();
+let requests = 0;
+
+function lifetimeOf(id: string): Lifetime {
+  let lifetime = lifetimes.get(id);
+  if (!lifetime) {
+    const base = getJSON<LifetimeBase>(lifetimeKey(id)) ?? null;
+    lifetime = { base, savedAt: 0, askedAt: 0, request: 0 };
+    lifetimes.set(id, lifetime);
+  }
+  return lifetime;
+}
 
 function forgetLifetime(id: string): void {
-  lifetimeBases.delete(id);
-  fullAnswerAt.delete(id);
+  lifetimes.delete(id);
   deleteKey(lifetimeKey(id));
 }
 // The id may now stand for another server.
 registerSessionReset(forgetLifetime);
 
-async function fetchLifetimeBase(id: string): Promise<void> {
-  const startedAt = Date.now();
-  fullAnswerAt.set(id, startedAt);
+async function fetchLifetimeBase(id: string, lifetime: Lifetime): Promise<void> {
+  lifetime.askedAt = Date.now();
   try {
     const { server_state: state } = await qbRequest<{
       server_state: { [K in keyof QBServerState]: NonNullable<QBServerState[K]> };
     }>("/sync/maindata?rid=0", undefined, id, FULL_ANSWER_TIMEOUT_MS);
     // Forgotten meanwhile: the answer may be from the previous server.
-    if (fullAnswerAt.get(id) !== startedAt) return;
-    const base = makeLifetimeBase(state, Date.now());
-    lifetimeBases.set(id, base);
+    if (lifetimes.get(id) !== lifetime) return;
+    const now = Date.now();
+    const base = makeLifetimeBase(state, now);
+    Object.assign(lifetime, { base, savedAt: now, askedAt: 0, request: ++requests });
     setJSON(lifetimeKey(id), base);
   } catch {
     // Speeds keep working without it; tried again after FULL_ANSWER_RETRY_MS.
@@ -367,31 +388,36 @@ export async function getServerState(
     return (await qbRequest<{ server_state: QBServerState }>("/sync/maindata", undefined, id))
       .server_state;
   }
+  const request = ++requests;
   const info = await getTransferInfo(id);
-  const state: QBServerState = {
-    alltime_dl: null,
-    alltime_ul: null,
-    dl_info_speed: info.dl_info_speed,
-    dl_info_data: info.dl_info_data,
-    up_info_speed: info.up_info_speed,
-    up_info_data: info.up_info_data,
-    connection_status: info.connection_status,
-  };
+  // An auth proxy's login page arrives as a string (#239).
+  if (typeof info?.dl_info_data !== "number") {
+    throw new Error("Unexpected answer from qBittorrent");
+  }
+  const state: QBServerState = { ...info, alltime_dl: null, alltime_ul: null };
   if (!withLifetime) return state;
 
-  let base = lifetimeBases.get(id) ?? getJSON<LifetimeBase>(lifetimeKey(id)) ?? null;
-  if (base) {
-    base = advanceLifetimeBase(base, info);
-    lifetimeBases.set(id, base);
-    state.alltime_dl = base.dl + info.dl_info_data;
-    state.alltime_ul = base.ul + info.up_info_data;
-  }
+  const lifetime = lifetimeOf(id);
   const now = Date.now();
+  // An answer overtaken by a newer one has lower counters, which would look
+  // like a restart.
+  if (lifetime.base && request > lifetime.request) {
+    lifetime.base = advanceLifetimeBase(lifetime.base, info);
+    lifetime.request = request;
+    if (Math.abs(now - lifetime.savedAt) > LIFETIME_SAVE_MS) {
+      lifetime.savedAt = now;
+      setJSON(lifetimeKey(id), lifetime.base);
+    }
+  }
+  if (lifetime.base) {
+    state.alltime_dl = lifetime.base.dl + info.dl_info_data;
+    state.alltime_ul = lifetime.base.ul + info.up_info_data;
+  }
   if (
-    needsFullAnswer(base, now) &&
-    now - (fullAnswerAt.get(id) ?? 0) > FULL_ANSWER_RETRY_MS
+    needsFullAnswer(lifetime.base, now) &&
+    Math.abs(now - lifetime.askedAt) > FULL_ANSWER_RETRY_MS
   ) {
-    void fetchLifetimeBase(id);
+    void fetchLifetimeBase(id, lifetime);
   }
   return state;
 }

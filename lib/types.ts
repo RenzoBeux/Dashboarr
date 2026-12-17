@@ -14,14 +14,9 @@ export interface QBTransferInfo {
 // What the Speed Stats widget shows for a qBittorrent: /transfer/info plus the
 // lifetime totals, which persist across qBit restarts (#104). Those are null
 // until known; see lib/qbit-lifetime-totals.ts for where they come from.
-export interface QBServerState {
+export interface QBServerState extends QBTransferInfo {
   alltime_dl: number | null;
   alltime_ul: number | null;
-  dl_info_speed: number;
-  dl_info_data: number;
-  up_info_speed: number;
-  up_info_data: number;
-  connection_status: "connected" | "firewalled" | "disconnected";
 }
 
 // qBittorrent 5.0 renamed `pausedUP`/`pausedDL` to `stoppedUP`/`stoppedDL`.

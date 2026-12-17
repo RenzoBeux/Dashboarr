@@ -91,4 +91,65 @@ describe("getServerState", () => {
     resetInstanceSessions(["d"]);
     expect((await getServerState("d")).alltime_dl).toBeNull();
   });
+
+  it("rejects a login page instead of showing zero speeds", async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => "text/html" },
+      text: async () => "<html>",
+    })) as unknown as typeof fetch;
+    await expect(getServerState("e")).rejects.toThrow();
+  });
+
+  it("doesn't take a late answer for a restart", async () => {
+    await getServerState("f");
+    await flush();
+    const answer = global.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    global.fetch = jest.fn(async (...args: Parameters<typeof fetch>) => {
+      const response = await answer(...args);
+      await held;
+      return response;
+    }) as unknown as typeof fetch;
+    const late = getServerState("f");
+    // Let it read the counters before they move on.
+    await flush();
+    global.fetch = answer;
+    session = 130;
+    await getServerState("f");
+    release();
+    await late;
+    expect((await getServerState("f")).alltime_dl).toBe(1030);
+  });
+
+  it("stores the counters now and then, to notice a restart while the app was closed", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(1_000_000_000);
+    await getServerState("g");
+    await flush();
+    const stored = () => mockStored.get("qbittorrent.lifetime.g");
+    session = 130;
+    await getServerState("g");
+    expect(stored()).toMatchObject({ sessionDl: 100 });
+    now.mockReturnValue(1_000_061_000);
+    await getServerState("g");
+    expect(stored()).toMatchObject({ sessionDl: 130 });
+    now.mockRestore();
+  });
+
+  it("gives up on a body that never finishes", async () => {
+    jest.useFakeTimers();
+    global.fetch = jest.fn(async (_url: string, init: RequestInit) => ({
+      ...json(null),
+      json: () =>
+        new Promise((_resolve, reject) =>
+          init.signal!.addEventListener("abort", () => reject(new Error("aborted"))),
+        ),
+    })) as unknown as typeof fetch;
+    const result = expect(getServerState("h")).rejects.toThrow("aborted");
+    await jest.advanceTimersByTimeAsync(30_000);
+    await result;
+    jest.useRealTimers();
+  });
 });
