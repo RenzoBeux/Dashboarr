@@ -19,7 +19,10 @@ jest.mock("expo-secure-store", () => ({
   deleteItemAsync: jest.fn(async () => {}),
 }));
 
+import { QueryClient } from "@tanstack/react-query";
 import { resetDigestSessions } from "@/lib/http-auth";
+import type { UnifiedTorrent } from "@/lib/torrent-adapter";
+import { transmissionTorrentsQueryOptions } from "@/hooks/use-transmission";
 import { useConfigStore } from "@/store/config-store";
 import {
   getTransmissionTorrents,
@@ -42,7 +45,7 @@ describe("transmission-api (demo mode)", () => {
   });
 
   it("lists and normalizes the demo torrents", async () => {
-    const torrents = await getTransmissionTorrents();
+    const { torrents } = await getTransmissionTorrents();
     expect(torrents).toHaveLength(3);
 
     const [downloading, seeding, paused] = torrents;
@@ -257,5 +260,71 @@ describe("transmission-api (Digest + CSRF)", () => {
       labels: ["movies"],
     });
     expect(body.arguments.filename).toBeUndefined();
+  });
+
+  // What the list query sends: the shared options from hooks/use-transmission,
+  // on a real query cache, against a stubbed server.
+  describe("torrent list polling", () => {
+    const KEY = ["transmission", ID, "torrents", "all"];
+    const raw = (id: number, status: number) => ({ id, hashString: `h${id}`, name: `t${id}`, status });
+    let client: QueryClient;
+    let sid: string;
+    let requests: string[];
+    let changes: Record<string, unknown>;
+
+    const poll = () => client.fetchQuery({ ...transmissionTorrentsQueryOptions(ID), retry: false });
+    const statuses = (list: { torrents: UnifiedTorrent[] }) =>
+      list.torrents.map((t) => `${t.hash}:${t.status}`);
+
+    beforeEach(() => {
+      client = new QueryClient();
+      sid = "run-1";
+      requests = [];
+      changes = { torrents: [raw(2, 6)], removed: [1] };
+      fetchSpy.mockImplementation(async (_url: string, init: RequestInit) => {
+        if ((init.headers as Headers).get("x-transmission-session-id") !== sid) {
+          return { ...csrf(), headers: new Headers({ "x-transmission-session-id": sid }) };
+        }
+        const { ids } = JSON.parse(init.body as string).arguments;
+        requests.push(ids ?? "all");
+        const args = ids ? changes : { torrents: [raw(1, 4), raw(2, 4)] };
+        return { ...sessionOk(), json: async () => ({ result: "success", arguments: args }) };
+      });
+    });
+    afterEach(() => client.clear());
+
+    it("loads the full list once, then only the changes", async () => {
+      expect(statuses(await poll())).toEqual(["h1:stalled", "h2:stalled"]);
+      expect(statuses(await poll())).toEqual(["h2:seeding"]);
+      expect(requests).toEqual(["all", "recently-active"]);
+    });
+
+    it("loads the full list after an invalidation", async () => {
+      await poll();
+      await client.invalidateQueries({ queryKey: KEY });
+      await poll();
+      expect(requests).toEqual(["all", "all"]);
+    });
+
+    it("loads the full list after a failed poll", async () => {
+      await poll();
+      fetchSpy.mockRejectedValueOnce(new TypeError("Network request failed"));
+      await expect(poll()).rejects.toThrow();
+      await poll();
+      expect(requests).toEqual(["all", "all"]);
+    });
+
+    it("discards the changes and loads the full list when Transmission restarted", async () => {
+      await poll();
+      sid = "run-2";
+      expect(statuses(await poll())).toEqual(["h1:stalled", "h2:stalled"]);
+      expect(requests).toEqual(["all", "recently-active", "all"]);
+    });
+
+    it("loads the full list when the answer has no removed list", async () => {
+      await poll();
+      changes = { torrents: [] };
+      expect(statuses(await poll())).toEqual(["h1:stalled", "h2:stalled"]);
+    });
   });
 });

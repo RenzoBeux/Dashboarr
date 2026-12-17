@@ -8,12 +8,12 @@ import {
 import { useInstanceTarget } from "@/hooks/use-instance-target";
 import {
   useTransmissionGlobalStats,
+  transmissionTorrentsQueryOptions,
   invalidateTransmissionTorrents,
 } from "@/hooks/use-transmission";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   getTransmissionGlobalStats,
-  getTransmissionTorrents,
   startTransmissionTorrents,
   stopTransmissionTorrents,
   removeTransmissionTorrents,
@@ -22,6 +22,7 @@ import {
 } from "@/services/transmission-api";
 import { TransmissionSpeedLimitsControl } from "@/components/transmission/speed-limits-control";
 import { applyFilterSort } from "@/lib/torrent-adapters/client-filter-sort";
+import type { TransmissionTorrentList } from "@/lib/transmission-list";
 import { readTorrentFileBase64 } from "@/lib/torrent-file";
 import { TORRENT_ADD_MUTATION_KEY } from "@/lib/torrent-adapter";
 import type {
@@ -58,10 +59,11 @@ export const transmissionTorrentAdapter: TorrentAdapter = {
       : `/transmission/${hash}`,
 
   useTorrents: (opts: TorrentListFilter, instanceId?: string): TorrentListResult => {
+    const queryClient = useQueryClient();
     const { instanceId: id, enabled } = useInstanceTarget("transmission", instanceId);
+    const query = transmissionTorrentsQueryOptions(id);
     const q = useQuery({
-      queryKey: ["transmission", id, "torrents", "all"],
-      queryFn: () => getTransmissionTorrents(id ?? undefined),
+      ...query,
       refetchInterval: POLLING_INTERVALS.activeTorrents,
       enabled: enabled && !!id,
     });
@@ -78,7 +80,8 @@ export const transmissionTorrentAdapter: TorrentAdapter = {
       isFetchingNextPage: false,
       isFetchNextPageError: false,
       fetchNextPage: () => {},
-      refetch: () => q.refetch(),
+      // Pull-to-refresh: invalidating asks for the full list, q.refetch() would not.
+      refetch: () => queryClient.invalidateQueries({ queryKey: query.queryKey }),
     };
   },
 
@@ -97,10 +100,9 @@ export const transmissionTorrentAdapter: TorrentAdapter = {
   }),
 
   torrentsQueryOptions: (instanceId: string) => ({
-    queryKey: ["transmission", instanceId, "torrents", "all"],
-    queryFn: () => getTransmissionTorrents(instanceId) as Promise<unknown>,
+    ...transmissionTorrentsQueryOptions(instanceId),
     refetchInterval: POLLING_INTERVALS.activeTorrents,
-    select: (raw: unknown): UnifiedTorrent[] => raw as UnifiedTorrent[],
+    select: (raw: unknown): UnifiedTorrent[] => (raw as TransmissionTorrentList).torrents,
   }),
 
   usePauseTorrent: (instanceId?: string) => {

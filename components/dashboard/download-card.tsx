@@ -19,6 +19,7 @@ import { lightHaptic } from "@/lib/haptics";
 import { formatSpeed, formatEta } from "@/lib/utils";
 import { useWidgetSettings } from "@/hooks/use-widget-settings";
 import { useHideWhenEmpty } from "@/hooks/use-hide-when-empty";
+import { transmissionTorrentsQueryOptions } from "@/hooks/use-transmission";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   DOWNLOADS_DEFAULT_SETTINGS,
@@ -33,7 +34,6 @@ import {
   type QBTorrentFilter,
   type GetTorrentsOptions,
 } from "@/services/qbittorrent-api";
-import { getTransmissionTorrents } from "@/services/transmission-api";
 import { getDelugeTorrents } from "@/services/deluge-api";
 import { qbittorrentTorrentAdapter } from "@/lib/torrent-adapters/qbittorrent";
 import { rtorrentTorrentAdapter } from "@/lib/torrent-adapters/rtorrent";
@@ -262,8 +262,7 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
   });
   const transQueries = useQueries({
     queries: transInstances.map((inst) => ({
-      queryKey: ["transmission", inst.id, "torrents", "all"] as const,
-      queryFn: () => getTransmissionTorrents(inst.id),
+      ...transmissionTorrentsQueryOptions(inst.id),
       refetchInterval: POLLING_INTERVALS.activeTorrents,
       enabled: true,
     })),

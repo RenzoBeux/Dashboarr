@@ -3,6 +3,12 @@ import { basicAuthHeader, digestSessionKey, fetchWithDigestRetry } from "@/lib/h
 import { useConfigStore } from "@/store/config-store";
 import { SERVICE_DEFAULTS } from "@/lib/constants";
 import { getDemoResponse } from "@/lib/demo-data";
+import {
+  applyChanges,
+  canRequestChanges,
+  type TransmissionListTorrent,
+  type TransmissionTorrentList,
+} from "@/lib/transmission-list";
 import type {
   TorrentGlobalStats,
   TorrentStatus,
@@ -23,6 +29,7 @@ import type {
 // session-stats VALUES are camelCase; session-get/torrent-add/torrent-remove
 // ARGUMENTS are hyphenated). Centralized so a casing fix is one edit.
 const LIST_FIELDS = [
+  "id",
   "hashString",
   "name",
   "totalSize",
@@ -75,6 +82,7 @@ const ERROR_LOCAL = 3;
 const BYTES_PER_KB = 1000;
 
 interface RawTorrent {
+  id: number;
   hashString: string;
   name: string;
   totalSize: number;
@@ -180,25 +188,35 @@ function resolveInstanceId(instanceId?: string): string {
   return id;
 }
 
-/**
- * POST a single JSON-RPC method and return its `arguments` payload. Handles the
- * X-Transmission-Session-Id 409 challenge (capture + retry once) and optional
- * HTTP Basic auth. In demo mode the request is routed to the demo router, which
- * dispatches off the method name in the body (same as nzbget/rtorrent).
- */
 async function transmissionRpc<T>(
   method: string,
   args?: Record<string, unknown>,
   instanceId?: string,
 ): Promise<T> {
+  return (await transmissionRpcWithSession<T>(method, args, instanceId)).result;
+}
+
+/**
+ * POST a single JSON-RPC method and return its `arguments` payload, plus the
+ * session id it was answered under. Handles the X-Transmission-Session-Id 409
+ * challenge (capture + retry once) and optional HTTP Basic auth. In demo mode the
+ * request is routed to the demo router, which dispatches off the method name in
+ * the body (same as nzbget/rtorrent).
+ */
+async function transmissionRpcWithSession<T>(
+  method: string,
+  args?: Record<string, unknown>,
+  instanceId?: string,
+): Promise<{ result: T; sessionId: string | undefined }> {
   const id = resolveInstanceId(instanceId);
   const store = useConfigStore.getState();
   const requestBody = JSON.stringify({ method, arguments: args ?? {} });
 
   if (store.demoMode) {
     await new Promise((r) => setTimeout(r, 80 + Math.random() * 120));
-    return (getDemoResponse("transmission", "", undefined, requestBody) ??
+    const result = (getDemoResponse("transmission", "", undefined, requestBody) ??
       undefined) as T;
+    return { result, sessionId: undefined };
   }
 
   const inst = store.getInstance("transmission", id);
@@ -209,6 +227,7 @@ async function transmissionRpc<T>(
   const url = buildUrl(baseUrl, apiBase, "");
   const secrets = store.instanceSecrets[id] ?? {};
 
+  let sessionId: string | undefined;
   const doFetch = (signal: AbortSignal): Promise<Response> => {
     const headers = new Headers();
     // Custom headers first so service auth + the CSRF token win on collision.
@@ -217,8 +236,8 @@ async function transmissionRpc<T>(
     headers.set("Content-Type", "application/json");
     const basic = basicAuthHeader(secrets.username, secrets.password);
     if (basic) headers.set("Authorization", basic);
-    const sid = sessionIds.get(id);
-    if (sid) headers.set("X-Transmission-Session-Id", sid);
+    sessionId = sessionIds.get(id);
+    if (sessionId) headers.set("X-Transmission-Session-Id", sessionId);
     // Basic by default, upgrading to Digest if the server in front of
     // Transmission asks for it (#352). Transmission checks HTTP auth before the
     // CSRF layer, so the 401 is answered here and the 409 replay below still
@@ -256,7 +275,7 @@ async function transmissionRpc<T>(
     if (json.result !== "success") {
       throw new Error(`Transmission: ${json.result ?? "unknown error"}`);
     }
-    return (json.arguments ?? ({} as T)) as T;
+    return { result: (json.arguments ?? ({} as T)) as T, sessionId };
   } finally {
     clearTimeout(timeoutId);
   }
@@ -318,19 +337,43 @@ function rawToUnified(raw: RawTorrent): UnifiedTorrent {
 }
 
 // --- List ---
+async function fetchTorrents(
+  instanceId?: string,
+  ids?: "recently-active",
+): Promise<{
+  torrents: TransmissionListTorrent[];
+  removed: number[] | undefined;
+  sessionId: string | undefined;
+}> {
+  const { result, sessionId } = await transmissionRpcWithSession<{
+    torrents?: RawTorrent[];
+    removed?: number[];
+  }>("torrent-get", { fields: LIST_FIELDS, ids }, instanceId);
+  const raw = Array.isArray(result.torrents) ? result.torrents : [];
+  return {
+    torrents: raw.map((t) => ({ ...rawToUnified(t), id: num(t.id) })),
+    removed: Array.isArray(result.removed) ? result.removed : undefined,
+    sessionId,
+  };
+}
+
+/**
+ * All torrents. Given the list from an earlier call, only the changes since then
+ * are requested where that is safe; otherwise the full list is.
+ */
 export async function getTransmissionTorrents(
   instanceId?: string,
-  ids?: string[],
-): Promise<UnifiedTorrent[]> {
-  const args: Record<string, unknown> = { fields: LIST_FIELDS };
-  if (ids) args.ids = ids;
-  const res = await transmissionRpc<{ torrents?: RawTorrent[] }>(
-    "torrent-get",
-    args,
-    instanceId,
-  );
-  if (!Array.isArray(res.torrents)) return [];
-  return res.torrents.map(rawToUnified);
+  base?: TransmissionTorrentList,
+): Promise<TransmissionTorrentList> {
+  let requestedAt = Date.now();
+  if (base && canRequestChanges(base, requestedAt)) {
+    const changes = await fetchTorrents(instanceId, "recently-active");
+    const updated = applyChanges(base, changes, requestedAt, Date.now());
+    if (updated) return updated;
+    requestedAt = Date.now();
+  }
+  const { torrents, sessionId } = await fetchTorrents(instanceId);
+  return { torrents, sessionId, requestedAt, fullListAt: requestedAt };
 }
 
 // --- Detail (files + trackers + per-torrent seed limits) ---
