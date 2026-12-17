@@ -510,7 +510,12 @@ async function delugeRpc<T>(
       if (needsDaemon) await ensureDaemon(id);
       return await rawCall<T>(id, method, params);
     } catch (err) {
-      if (!(err instanceof DelugeRpcError)) throw err;
+      if (!(err instanceof DelugeRpcError)) {
+        // Once deluged went away, deluge-web may leave calls to it unanswered,
+        // which ends in our timeout. Check the connection before the next call.
+        if (needsDaemon) entryFor(id).daemonReady = false;
+        throw err;
+      }
 
       // Session expired (or the server restarted and forgot it): re-login.
       // Dropping the whole entry also clears daemonReady, so the retry redoes

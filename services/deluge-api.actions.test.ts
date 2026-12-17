@@ -206,6 +206,27 @@ describe("deluge-api (transport)", () => {
     expect(keys).toContain("save_path");
   });
 
+  it("checks the daemon connection again after a call that got no answer", async () => {
+    fetchSpy
+      .mockResolvedValueOnce(ok(true)) // auth.login
+      .mockResolvedValueOnce(ok(true)) // web.connected
+      .mockRejectedValueOnce(new Error("Aborted")) // deluged restarted, call left hanging
+      .mockResolvedValueOnce(ok(false)) // web.connected → false
+      .mockResolvedValueOnce(ok([["host-1", "127.0.0.1", 58846, "u"]]))
+      .mockResolvedValueOnce(ok(["core.get_torrents_status"]))
+      .mockResolvedValueOnce(ok({}));
+
+    await expect(getDelugeTorrents()).rejects.toThrow("Aborted");
+    await expect(getDelugeTorrents()).resolves.toEqual([]);
+
+    expect(methodsOf(calls()).slice(3)).toEqual([
+      "web.connected",
+      "web.get_hosts",
+      "web.connect",
+      "core.get_torrents_status",
+    ]);
+  });
+
   it("re-runs the daemon handshake when a core call answers 'Unknown method'", async () => {
     fetchSpy
       .mockResolvedValueOnce(ok(true)) // auth.login
