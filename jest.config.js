@@ -8,7 +8,7 @@ module.exports = {
   preset: "jest-expo",
   testMatch: ["<rootDir>/**/*.test.ts", "<rootDir>/**/*.test.tsx"],
   transformIgnorePatterns: [
-    "node_modules/(?!(jest-)?react-native|@react-native|@react-navigation|expo(nent)?|@expo(nent)?/.*|@unimodules/.*|unimodules|sentry-expo|native-base|@noble/.*)",
+    "node_modules/(?!(jest-)?react-native|@react-native|@react-navigation|expo(nent)?|@expo(nent)?/.*|@unimodules/.*|unimodules|sentry-expo|native-base|standard-navigation|@noble/.*)",
   ],
   setupFiles: ["<rootDir>/jest.setup.js"],
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
