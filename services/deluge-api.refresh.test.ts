@@ -250,6 +250,17 @@ describe("delugeTorrentsQuery", () => {
     expect(find("idle0")).toBeUndefined();
   });
 
+  it("still reads everything after the phone's clock was set back", async () => {
+    server.get("idle0")!.label = "tv";
+    now -= 3_600_000;
+    // As the interval does: fetchQuery would take data from the future for fresh.
+    const query = client.getQueryCache().find({ queryKey: delugeTorrentsQuery(ID).queryKey })!;
+    requests = [];
+    await query.fetch();
+    expect(requests).toEqual(["all"]);
+    expect(find("idle0")?.label).toBe("tv");
+  });
+
   it("reads a small or mostly busy library in full every time", async () => {
     for (const t of server.values()) t.upload_payload_rate = 5;
     await poll(300_001);

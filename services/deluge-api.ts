@@ -1,6 +1,7 @@
 import { Platform } from "react-native";
 import { buildUrl, HttpError, resolveReachableUrl } from "@/lib/http-client";
 import { useConfigStore } from "@/store/config-store";
+import { isYoungerThan } from "@/lib/utils";
 import { POLLING_INTERVALS, SERVICE_DEFAULTS } from "@/lib/constants";
 import { getDemoResponse } from "@/lib/demo-data";
 import { registerSessionReset } from "@/lib/session-registry";
@@ -697,9 +698,13 @@ export async function refreshDelugeTorrents(
   const id = resolveInstanceId(instanceId);
   const read = lastReads.get(id);
   const now = Date.now();
-  // Label, name and folder of an idle torrent only arrive with a full read.
-  const fullReadDue = !read || now - read.all > POLLING_INTERVALS.torrentFullList;
-  if (!list || !read || list.length <= SMALL_LIBRARY || fullReadDue) {
+  if (
+    !list ||
+    !read ||
+    list.length <= SMALL_LIBRARY ||
+    // Label, name and folder of an idle torrent only arrive with a full read.
+    !isYoungerThan(read.all, POLLING_INTERVALS.torrentFullList, now)
+  ) {
     return getDelugeTorrents(id);
   }
   const busy = list.filter(isBusy).map((t) => t.hash);
@@ -721,7 +726,10 @@ export async function refreshDelugeTorrents(
   if (rest.length > 0) {
     torrents = mergeTorrents(torrents, await readTorrents({ id: rest }, id), rest);
   }
-  if (matchesStateCounts(torrents, tree?.state) && now - read.states <= STATES_MAX_AGE_MS) {
+  if (
+    matchesStateCounts(torrents, tree?.state) &&
+    isYoungerThan(read.states, STATES_MAX_AGE_MS, now)
+  ) {
     return torrents;
   }
 

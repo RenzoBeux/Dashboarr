@@ -1,5 +1,6 @@
 import { POLLING_INTERVALS } from "@/lib/constants";
 import type { UnifiedTorrent } from "@/lib/torrent-adapter";
+import { isYoungerThan } from "@/lib/utils";
 
 // rTorrent has no "what changed since" request. The repeated read therefore asks
 // only for torrents that are doing something or changed state recently (see
@@ -22,16 +23,12 @@ export interface RtorrentList {
 const MAX_GAP_MS = 25_000;
 
 export function canReadChanges(prev: RtorrentList, source: string, now: number): boolean {
-  const gap = now - prev.readAt;
-  const age = now - prev.fullAt;
   return (
     !prev.fullOnly &&
     prev.source === source &&
-    gap >= 0 &&
-    gap < MAX_GAP_MS &&
-    age >= 0 &&
+    isYoungerThan(prev.readAt, MAX_GAP_MS, now) &&
     // Labels, paths and tracker messages of idle torrents need a full read.
-    age < POLLING_INTERVALS.torrentFullList
+    isYoungerThan(prev.fullAt, POLLING_INTERVALS.torrentFullList, now)
   );
 }
 

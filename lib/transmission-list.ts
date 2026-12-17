@@ -1,5 +1,6 @@
 import { POLLING_INTERVALS } from "@/lib/constants";
 import type { UnifiedTorrent } from "@/lib/torrent-adapter";
+import { isYoungerThan } from "@/lib/utils";
 
 // Transmission answers `ids: "recently-active"` with the torrents that changed
 // in the last 60 seconds plus the ids of the ones removed in that time. These
@@ -26,12 +27,6 @@ export interface TransmissionChanges {
   torrents: TransmissionListTorrent[];
   removed: number[] | undefined;
   sessionId: string | undefined;
-}
-
-// Date.now() can jump backwards, so an age below zero counts as too old.
-function isYoungerThan(timestamp: number, maxAge: number, now: number): boolean {
-  const age = now - timestamp;
-  return age >= 0 && age < maxAge;
 }
 
 export function canRequestChanges(base: TransmissionTorrentList, now: number): boolean {
