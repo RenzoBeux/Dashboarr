@@ -523,6 +523,7 @@ describe("queueEtaLabel", () => {
       "ETA 01:02:03",
     );
     expect(queueEtaLabel({ status: "queued" })).toBeUndefined();
+    expect(queueEtaLabel({ status: "completed", timeleft: "00:00:00" })).toBeUndefined();
   });
 
   it("is never an ETA for a held release", () => {
