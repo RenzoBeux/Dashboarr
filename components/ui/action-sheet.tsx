@@ -59,6 +59,13 @@ interface ActionSheetProps {
    * still tearing down (which hangs the JS thread on Fabric).
    */
   onClosed?: () => void;
+  /**
+   * Draws the sheet inside the modal that is already open instead of in a
+   * `<Modal>` of its own, so that one can stay open behind it: iOS must not
+   * present a second modal over it (#83). Render it last in that modal's root
+   * view, and close it from that modal's `onRequestClose` (Android back).
+   */
+  inline?: boolean;
 }
 
 export function ActionSheet({
@@ -68,6 +75,7 @@ export function ActionSheet({
   subtitle,
   actions,
   onClosed,
+  inline = false,
 }: ActionSheetProps) {
   const bottomInset = useBottomInset();
   const [mounted, setMounted] = useState(false);
@@ -137,6 +145,86 @@ export function ActionSheet({
 
   const hasHeader = Boolean(title || subtitle);
 
+  const sheet = (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <View className="flex-1 justify-end">
+        <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
+          <Pressable onPress={onClose} className="flex-1 bg-black/70" />
+        </Animated.View>
+
+        <Animated.View
+          style={[
+            sheetStyle,
+            { maxHeight: SHEET_MAX, paddingBottom: bottomInset + 8, overflow: "hidden" },
+          ]}
+          className="rounded-t-3xl border-t border-border"
+        >
+          <GlassSurface
+            style={StyleSheet.absoluteFill}
+            fallbackClassName="bg-surface"
+          />
+          <GestureDetector gesture={handlePan}>
+            <View>
+              <View className="items-center pt-3 pb-1">
+                <View className="w-10 h-1 rounded-full bg-zinc-700" />
+              </View>
+
+              {hasHeader && (
+                <>
+                  <View className="flex-row items-start justify-between px-5 pt-3 pb-3">
+                    <View className="flex-1 pr-3">
+                      {title && (
+                        <Text
+                          className="text-zinc-100 text-lg font-bold"
+                          numberOfLines={2}
+                        >
+                          {title}
+                        </Text>
+                      )}
+                      {subtitle && (
+                        <Text
+                          className="text-zinc-500 text-xs mt-0.5"
+                          numberOfLines={1}
+                        >
+                          {subtitle}
+                        </Text>
+                      )}
+                    </View>
+                    <Pressable
+                      onPress={onClose}
+                      hitSlop={10}
+                      className="w-9 h-9 rounded-full bg-surface-light items-center justify-center active:opacity-70"
+                    >
+                      <Icon icon={X} size={ICON.SM} color="#a1a1aa" />
+                    </Pressable>
+                  </View>
+                  <View className="h-px bg-border/60 mx-5 mb-1" />
+                </>
+              )}
+            </View>
+          </GestureDetector>
+
+          <ScrollView
+            contentContainerClassName="px-3 pt-2 pb-2"
+            showsVerticalScrollIndicator={false}
+          >
+            {actions.map((action, i) => (
+              <Animated.View
+                key={i}
+                entering={FadeInDown.delay(i * 25).duration(220)}
+              >
+                <ActionRow action={action} onPress={() => handleAction(action)} />
+              </Animated.View>
+            ))}
+          </ScrollView>
+        </Animated.View>
+      </View>
+    </GestureHandlerRootView>
+  );
+
+  if (inline) {
+    return mounted ? <View className="absolute inset-0 z-40">{sheet}</View> : null;
+  }
   return (
     <Modal
       visible={mounted}
@@ -146,80 +234,7 @@ export function ActionSheet({
       onRequestClose={onClose}
       onDismiss={handleDismiss}
     >
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <View className="flex-1 justify-end">
-          <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
-            <Pressable onPress={onClose} className="flex-1 bg-black/70" />
-          </Animated.View>
-
-          <Animated.View
-            style={[
-              sheetStyle,
-              { maxHeight: SHEET_MAX, paddingBottom: bottomInset + 8, overflow: "hidden" },
-            ]}
-            className="rounded-t-3xl border-t border-border"
-          >
-            <GlassSurface
-              style={StyleSheet.absoluteFill}
-              fallbackClassName="bg-surface"
-            />
-            <GestureDetector gesture={handlePan}>
-              <View>
-                <View className="items-center pt-3 pb-1">
-                  <View className="w-10 h-1 rounded-full bg-zinc-700" />
-                </View>
-
-                {hasHeader && (
-                  <>
-                    <View className="flex-row items-start justify-between px-5 pt-3 pb-3">
-                      <View className="flex-1 pr-3">
-                        {title && (
-                          <Text
-                            className="text-zinc-100 text-lg font-bold"
-                            numberOfLines={2}
-                          >
-                            {title}
-                          </Text>
-                        )}
-                        {subtitle && (
-                          <Text
-                            className="text-zinc-500 text-xs mt-0.5"
-                            numberOfLines={1}
-                          >
-                            {subtitle}
-                          </Text>
-                        )}
-                      </View>
-                      <Pressable
-                        onPress={onClose}
-                        hitSlop={10}
-                        className="w-9 h-9 rounded-full bg-surface-light items-center justify-center active:opacity-70"
-                      >
-                        <Icon icon={X} size={ICON.SM} color="#a1a1aa" />
-                      </Pressable>
-                    </View>
-                    <View className="h-px bg-border/60 mx-5 mb-1" />
-                  </>
-                )}
-              </View>
-            </GestureDetector>
-
-            <ScrollView
-              contentContainerClassName="px-3 pt-2 pb-2"
-              showsVerticalScrollIndicator={false}
-            >
-              {actions.map((action, i) => (
-                <Animated.View
-                  key={i}
-                  entering={FadeInDown.delay(i * 25).duration(220)}
-                >
-                  <ActionRow action={action} onPress={() => handleAction(action)} />
-                </Animated.View>
-              ))}
-            </ScrollView>
-          </Animated.View>
-        </View>
-      </GestureHandlerRootView>
+      {sheet}
     </Modal>
   );
 }
