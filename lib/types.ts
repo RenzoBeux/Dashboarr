@@ -1499,7 +1499,51 @@ export interface OverseerrRelatedVideo {
   site: string; // "YouTube"
 }
 
-export interface OverseerrMovieDetails {
+interface SeerrNamedItem {
+  id?: number;
+  name?: string;
+}
+
+interface SeerrDetailMetadata {
+  genres?: SeerrNamedItem[];
+  originalLanguage?: string;
+  spokenLanguages?: {
+    iso_639_1?: string;
+    englishName?: string;
+    english_name?: string;
+    name?: string;
+  }[];
+  status?: string;
+  tagline?: string;
+  productionCompanies?: SeerrNamedItem[];
+  credits?: {
+    cast?: (SeerrNamedItem & {
+      character?: string;
+      order?: number;
+      profilePath?: string | null;
+    })[];
+    crew?: (SeerrNamedItem & { job?: string })[];
+  };
+  externalIds?: { imdbId?: string | null };
+}
+
+export interface OverseerrMovieDetails extends SeerrDetailMetadata {
+  imdbId?: string | null;
+  originalTitle?: string;
+  runtime?: number;
+  budget?: number;
+  revenue?: number;
+  releases?: {
+    results?: {
+      iso_3166_1?: string;
+      release_dates?: {
+        certification?: string;
+        release_date?: string;
+        type?: number;
+        note?: string;
+      }[];
+    }[];
+  };
   id: number;
   title: string;
   overview?: string;
@@ -1519,7 +1563,16 @@ export interface OverseerrSeasonInfo {
   airDate?: string;
 }
 
-export interface OverseerrTVDetails {
+export interface OverseerrTVDetails extends SeerrDetailMetadata {
+  originalName?: string;
+  episodeRunTime?: number[];
+  numberOfSeasons?: number;
+  numberOfEpisodes?: number;
+  lastAirDate?: string;
+  nextEpisodeToAir?: { airDate?: string } | null;
+  networks?: SeerrNamedItem[];
+  contentRatings?: { results?: { iso_3166_1?: string; rating?: string }[] };
+  createdBy?: SeerrNamedItem[];
   id: number;
   name: string;
   overview?: string;

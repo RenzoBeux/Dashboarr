@@ -1,3 +1,8 @@
+import type { OverseerrMovieDetails, OverseerrTVDetails, OverseerrSearchResponse } from "./types";
+import {
+  buildSeerrMediaFacts, extractCast, extractCertification, extractCrewGroups,
+  extractMovieReleaseDates, extractTvReleaseDates, resolveImdbId,
+} from "./seerr-media-details";
 import { getDemoResponse } from "@/lib/demo-data";
 import {
   availableSeerrSignInModes,
@@ -50,4 +55,24 @@ describe("Seerr auth fixtures", () => {
     expect(demo("/request")).toBeDefined();
     expect(demo("/user")).toBeDefined();
   });
+});
+
+it("populates details for each Seerr search result", () => {
+  const search = demo("/search") as OverseerrSearchResponse;
+  expect(search.results.length).toBeGreaterThan(0);
+  for (const item of search.results) {
+    const isTv = item.mediaType === "tv";
+    const details = demo(`/${item.mediaType}/${item.id}`) as OverseerrMovieDetails | OverseerrTVDetails;
+    expect("name" in details ? details.name : details.title).toBe(item.name ?? item.title);
+    expect(extractCast(details).length).toBeGreaterThan(0);
+    expect(extractCrewGroups(details, isTv)).toHaveLength(isTv ? 3 : 2);
+    expect(extractCertification(details, isTv)).toBeTruthy();
+    expect(resolveImdbId(details)).toMatch(/^tt\d+$/);
+    const dates = isTv ? extractTvReleaseDates(details) : extractMovieReleaseDates(details);
+    expect(dates).toHaveLength(isTv ? 2 : 3);
+    const labels = buildSeerrMediaFacts(details, isTv).map((row) => row.label);
+    expect(labels).toEqual(isTv
+      ? ["Status", "Studio", "Network", "Original Language", "Seasons", "Episodes"]
+      : ["Status", "Studio", "Original Language", "Budget", "Revenue"]);
+  }
 });

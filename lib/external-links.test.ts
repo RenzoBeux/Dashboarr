@@ -1,4 +1,4 @@
-import { imdbTitleUrl, tmdbMovieUrl } from "./external-links";
+import { imdbTitleUrl, tmdbMovieUrl, tmdbTvUrl } from "./external-links";
 
 describe("imdbTitleUrl", () => {
   it("builds the title page URL", () => {
@@ -23,4 +23,10 @@ describe("tmdbMovieUrl", () => {
     expect(tmdbMovieUrl(0)).toBeUndefined();
     expect(tmdbMovieUrl(undefined)).toBeUndefined();
   });
+});
+
+it("links to TMDB TV pages only when an ID is available", () => {
+  expect(tmdbTvUrl(87108)).toBe("https://www.themoviedb.org/tv/87108");
+  expect(tmdbTvUrl(0)).toBeUndefined();
+  expect(tmdbTvUrl()).toBeUndefined();
 });
