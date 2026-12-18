@@ -717,6 +717,10 @@ export function getPosterUrl(posterPath: string | undefined | null, size: "w185"
   return `${TMDB_IMAGE_BASE}/${size}${posterPath}`;
 }
 
+export function getProfileUrl(profilePath?: string | null, size = "w185"): string | null {
+  return profilePath ? `${TMDB_IMAGE_BASE}/${size}${profilePath}` : null;
+}
+
 export function getBackdropUrl(backdropPath: string | undefined | null): string | null {
   if (!backdropPath) return null;
   return `${TMDB_IMAGE_BASE}/w780${backdropPath}`;

@@ -10,6 +10,13 @@ import {
   Linking,
   Platform,
 } from "react-native";
+import { getLocales } from "expo-localization";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { MediaDetailsSections } from "./media-details-sections";
+import { formatRuntime } from "@/lib/utils";
+import { extractCertification, resolveImdbId } from "@/lib/seerr-media-details";
+import { imdbTitleUrl, openExternalUrl, tmdbMovieUrl, tmdbTvUrl } from "@/lib/external-links";
 import { Image } from "expo-image";
 import {
   X,
@@ -179,6 +186,14 @@ export function MediaDetailModal({
 
   const title = item.title || item.name || "Unknown";
   const year = item.releaseDate?.slice(0, 4) || item.firstAirDate?.slice(0, 4);
+  const region = getLocales()[0]?.regionCode || "US";
+  const certification = detailsData && extractCertification(detailsData, isTv, region);
+  const seasons = detailsData && "numberOfSeasons" in detailsData ? detailsData.numberOfSeasons : undefined;
+  const runtime = detailsData && "runtime" in detailsData ? detailsData.runtime : undefined;
+  const links = [
+    { label: "IMDb", url: imdbTitleUrl(detailsData && resolveImdbId(detailsData)) },
+    { label: "TMDB", url: isTv ? tmdbTvUrl(item.id) : tmdbMovieUrl(item.id) },
+  ];
   const backdropUrl = getBackdropUrl(item.backdropPath);
   const posterUrl = getPosterUrl(item.posterPath, "w342");
 
@@ -369,13 +384,18 @@ export function MediaDetailModal({
                 >
                   {title}
                 </Text>
-                <View className="flex-row items-center gap-2 mt-1.5">
+                <View className="flex-row flex-wrap items-center gap-2 mt-1.5">
                   {year && (
                     <Text className="text-zinc-400 text-sm">{year}</Text>
                   )}
                   <Text className="text-zinc-600 text-sm">
                     {item.mediaType === "movie" ? "Movie" : "TV Show"}
                   </Text>
+                  {isTv && seasons ? (
+                    <Text className="text-zinc-400 text-sm">{seasons} {seasons === 1 ? "season" : "seasons"}</Text>
+                  ) : null}
+                  {!isTv && runtime ? <Text className="text-zinc-400 text-sm">{formatRuntime(runtime)}</Text> : null}
+                  {certification ? <Badge label={certification} /> : null}
                 </View>
                 {item.voteAverage > 0 && (
                   <View className="flex-row items-center gap-1 mt-2">
@@ -385,6 +405,19 @@ export function MediaDetailModal({
                     </Text>
                   </View>
                 )}
+                <View className="flex-row flex-wrap gap-2 mt-2">
+                  {links.map(({ label, url }) => url ? (
+                    <Pressable
+                      key={label}
+                      accessibilityRole="link"
+                      onPress={() => openExternalUrl(url)}
+                      className="flex-row items-center gap-1 rounded-full bg-surface-light px-3 py-1.5 active:opacity-70"
+                    >
+                      <Text className="text-xs text-zinc-300 font-semibold">{label}</Text>
+                      <Icon icon={ExternalLink} size={12} color="#a1a1aa" />
+                    </Pressable>
+                  ) : null)}
+                </View>
               </View>
             </View>
 
@@ -534,17 +567,11 @@ export function MediaDetailModal({
               ) : null}
             </View>
 
-            {/* Overview */}
-            {item.overview ? (
-              <View className="mt-5">
-                <Text className="text-zinc-300 text-sm font-semibold mb-2">
-                  Overview
-                </Text>
-                <Text className="text-zinc-400 text-sm leading-5">
-                  {item.overview}
-                </Text>
-              </View>
-            ) : null}
+            {detailsQuery.isLoading && !detailsData ? (
+              <Skeleton height={72} className="mt-5" />
+            ) : (
+              <MediaDetailsSections key={`${mediaKind}-${item.id}`} item={item} details={detailsData} region={region} />
+            )}
 
             <View className="h-8" />
           </View>

@@ -1297,6 +1297,92 @@ const DEMO_OVERSEERR_SEARCH = {
   ],
 };
 
+function demoSeerrCredits(director: string, writer: string, actors: [string, string, string?][]) {
+  return {
+    cast: actors.map(([name, character, profilePath], order) => ({
+      id: order + 1, name, character, profilePath, order,
+    })),
+    crew: [{ name: director, job: "Director" }, { name: writer, job: "Writer" }],
+  };
+}
+
+const DEMO_SEERR_FILMS = [
+  {
+    id: 779782, imdbId: "tt6263850", runtime: 128, budget: 200000000, revenue: 1338073645,
+    studio: "Marvel Studios", genres: ["Action", "Comedy"], rating: "R",
+    digital: "2024-10-01", physical: "2024-10-22",
+    credits: demoSeerrCredits("Shawn Levy", "Rhett Reese", [
+      ["Ryan Reynolds", "Wade Wilson", "/4SYTH5FdB0dAORV98Nwg3llgVnY.jpg"],
+      ["Hugh Jackman", "Logan"], ["Emma Corrin", "Cassandra Nova"],
+    ]),
+  },
+  {
+    id: 693134, imdbId: "tt15239678", runtime: 167, budget: 190000000, revenue: 714444358,
+    studio: "Legendary Pictures", genres: ["Science Fiction", "Adventure"], rating: "PG-13",
+    digital: "2024-04-16", physical: "2024-05-14",
+    credits: demoSeerrCredits("Denis Villeneuve", "Jon Spaihts", [
+      ["Timothée Chalamet", "Paul Atreides"], ["Zendaya", "Chani"],
+    ]),
+  },
+  {
+    id: 872585, imdbId: "tt15398776", runtime: 181, budget: 100000000, revenue: 975811278,
+    studio: "Syncopy", genres: ["Drama", "History"], rating: "R",
+    digital: "2023-11-21", physical: "2023-11-21",
+    credits: demoSeerrCredits("Christopher Nolan", "Christopher Nolan", [
+      ["Cillian Murphy", "J. Robert Oppenheimer"], ["Emily Blunt", "Kitty Oppenheimer"],
+    ]),
+  },
+  {
+    id: 762441, imdbId: "tt13433802", runtime: 99, budget: 67000000, revenue: 261786322,
+    studio: "Platinum Dunes", genres: ["Horror", "Thriller"], rating: "PG-13",
+    digital: "2024-07-30", physical: "2024-10-08",
+    credits: demoSeerrCredits("Michael Sarnoski", "Michael Sarnoski", [
+      ["Lupita Nyong'o", "Samira"], ["Joseph Quinn", "Eric"],
+    ]),
+  },
+];
+
+function demoSeerrFilmDetails(id: number) {
+  const film = DEMO_SEERR_FILMS.find((f) => f.id === id);
+  const item = DEMO_OVERSEERR_SEARCH.results.find((r) => r.id === id);
+  if (!film || !item) return {};
+  return {
+    title: item.title, releaseDate: item.releaseDate, status: "Released",
+    tagline: id === 693134 ? "Long live the fighters." : undefined,
+    imdbId: film.imdbId, runtime: film.runtime, budget: film.budget, revenue: film.revenue,
+    genres: film.genres.map((name) => ({ name })), credits: film.credits,
+    originalLanguage: "en", spokenLanguages: [{ iso_639_1: "en", english_name: "English" }],
+    productionCompanies: [{ name: film.studio }],
+    releases: { results: [{ iso_3166_1: "US", release_dates: [
+      { type: 3, release_date: item.releaseDate, certification: film.rating },
+      { type: 4, release_date: film.digital },
+      { type: 5, release_date: film.physical },
+    ] }] },
+  };
+}
+
+function demoSeerrSeriesDetails(id: number) {
+  const chernobyl = id === 87108;
+  if (!chernobyl && id !== 106379 && id !== 114472) return {};
+  return {
+    name: chernobyl ? "Chernobyl" : "Fallout",
+    externalIds: { imdbId: chernobyl ? "tt7366338" : "tt12637874" },
+    status: chernobyl ? "Ended" : "Returning Series",
+    firstAirDate: chernobyl ? "2019-05-06" : "2024-04-11",
+    lastAirDate: chernobyl ? "2019-06-03" : "2026-02-04",
+    episodeRunTime: [60], numberOfSeasons: chernobyl ? 1 : 2, numberOfEpisodes: chernobyl ? 5 : 16,
+    genres: [{ name: "Drama" }, { name: chernobyl ? "History" : "Science Fiction" }],
+    originalLanguage: "en", spokenLanguages: [{ iso_639_1: "en", englishName: "English" }],
+    productionCompanies: [{ name: chernobyl ? "Sister Pictures" : "Kilter Films" }],
+    networks: [{ name: chernobyl ? "HBO" : "Prime Video" }],
+    contentRatings: { results: [{ iso_3166_1: "US", rating: "TV-MA" }] },
+    createdBy: chernobyl ? [{ name: "Craig Mazin" }] : [{ name: "Geneva Robertson-Dworet" }, { name: "Graham Wagner" }],
+    credits: chernobyl
+      ? demoSeerrCredits("Johan Renck", "Craig Mazin", [["Jared Harris", "Valery Legasov"], ["Emily Watson", "Ulana Khomyuk"]])
+      : demoSeerrCredits("Jonathan Nolan", "Graham Wagner", [["Ella Purnell", "Lucy"], ["Walton Goggins", "The Ghoul"], ["Aaron Moten", "Maximus"]]),
+  };
+}
+
 // --- Tautulli ---
 
 const DEMO_TAUTULLI_ACTIVITY = {
@@ -4501,6 +4587,7 @@ export function getDemoResponse(
             title: movie?.title ?? "Deadpool & Wolverine",
             posterPath: "",
             releaseDate: `${movie?.year ?? 2024}-07-26`,
+            ...demoSeerrFilmDetails(movieId),
             ...demoSeerrMediaInfo("movie", movieId),
           };
         }
@@ -4512,6 +4599,7 @@ export function getDemoResponse(
             name: series?.title ?? "Fallout",
             posterPath: "",
             firstAirDate: `${series?.year ?? 2024}-04-11`,
+            ...demoSeerrSeriesDetails(tvId),
             ...demoSeerrMediaInfo("tv", tvId),
           };
         }
