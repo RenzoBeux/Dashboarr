@@ -264,10 +264,10 @@ export function getWantedMissing(
   });
 }
 
-// Walks every page of the wanted/missing list. getWantedMissing above is the
-// cheap count-only call used for dashboard badges; this one fetches page 1 to
-// learn the total, then pulls the remaining pages in parallel and concatenates
-// them so the Wanted view shows the complete list, not a single page (issue #156).
+// Walks every page of the wanted/missing list. Fetches page 1 to learn the
+// total, then pulls the remaining pages in parallel and concatenates them so
+// the Wanted view, Still Pending card, and Radarr Queue Missing badge see the
+// complete list (issues #156, #581).
 export async function getAllWantedMissing(
   instanceId?: string,
 ): Promise<RadarrWantedMissing> {
