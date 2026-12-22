@@ -84,7 +84,7 @@ import {
   seerrSessionGeneration,
   setSeerrSession,
 } from "@/lib/seerr-session";
-import { getRequestCount, getSeerrMe, seerrClearSession } from "./overseerr-api";
+import { getProfileUrl, getRequestCount, getSeerrMe, seerrClearSession } from "./overseerr-api";
 
 const mockedRequest = serviceRequest as jest.MockedFunction<typeof serviceRequest>;
 const mockedEnsure = ensureSeerrSession as jest.MockedFunction<typeof ensureSeerrSession>;
@@ -389,4 +389,11 @@ describe("seerrClearSession", () => {
     expect(mockedLogout).not.toHaveBeenCalled();
     expect(isSeerrSessionEstablished(ID, HOST)).toBe(false);
   });
+});
+
+it("builds TMDB portrait URLs and skips missing profiles", () => {
+  expect(getProfileUrl("/face.jpg")).toBe("https://image.tmdb.org/t/p/w185/face.jpg");
+  expect(getProfileUrl("/face.jpg", "w45")).toBe("https://image.tmdb.org/t/p/w45/face.jpg");
+  expect(getProfileUrl(null)).toBeNull();
+  expect(getProfileUrl("")).toBeNull();
 });

@@ -11,6 +11,10 @@ export function tmdbMovieUrl(tmdbId?: number | null): string | undefined {
   return tmdbId ? `https://www.themoviedb.org/movie/${tmdbId}` : undefined;
 }
 
+export function tmdbTvUrl(tmdbId?: number | null): string | undefined {
+  return tmdbId ? `https://www.themoviedb.org/tv/${tmdbId}` : undefined;
+}
+
 // Hands the URL to the OS rather than the in-app browser (lib/open-in-browser),
 // so an installed app that claims the link can open it instead.
 export function openExternalUrl(url: string): void {
