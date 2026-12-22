@@ -25,7 +25,7 @@ import {
  *
  * Detection reads Bazarr's settings once per Bazarr instance and caches the
  * derived result for the session (it only changes when someone reconfigures
- * Bazarr; "Detect again" in settings refetches). It only runs for Bazarr
+ * Bazarr; "Detect" in settings refetches). It only runs for Bazarr
  * instances in automatic mode, so a link the user set never costs a request.
  */
 

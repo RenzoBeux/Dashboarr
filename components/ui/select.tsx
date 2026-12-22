@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Modal,
   View,
@@ -49,6 +49,9 @@ interface SelectProps<T extends string | number> {
   placeholder?: string;
   disabled?: boolean;
   containerClassName?: string;
+  // Right-aligned in the field, after the selected label and before the
+  // badge and chevron (e.g. an address chip). The label gives way first.
+  fieldAccessory?: ReactNode;
 }
 
 export function Select<T extends string | number>({
@@ -59,6 +62,7 @@ export function Select<T extends string | number>({
   placeholder = "Select…",
   disabled = false,
   containerClassName = "",
+  fieldAccessory,
 }: SelectProps<T>) {
   const [open, setOpen] = useState(false);
   const selected = options.find((o) => o.value === value);
@@ -85,6 +89,7 @@ export function Select<T extends string | number>({
         >
           {selected?.label ?? placeholder}
         </Text>
+        {fieldAccessory}
         {selected?.badge ? <OptionBadge label={selected.badge} /> : null}
         <Icon icon={ChevronDown} size={18} color="#71717a" />
       </Pressable>

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { View, Text } from "react-native";
-import { ScanSearch } from "lucide-react-native";
+import { Network, ScanSearch } from "lucide-react-native";
 import { Card } from "@/components/ui/card";
 import { Select, type SelectOption } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
@@ -32,8 +32,8 @@ const KIND_LABEL: Record<ArrKind, string> = { radarr: "Radarr", sonarr: "Sonarr"
 const NOT_LINKED = "";
 
 /**
- * "Connected apps" on a Bazarr instance: which Radarr and Sonarr this Bazarr
- * serves subtitles for (model: lib/bazarr-link.ts).
+ * "Connected instances" on a Bazarr instance: which Radarr and Sonarr this
+ * Bazarr serves subtitles for (model: lib/bazarr-link.ts).
  *
  * Each row is detected from Bazarr's own settings unless the user picks
  * something else. Picking the detected instance stores "automatic" rather than
@@ -65,9 +65,16 @@ function LinksBody({ instanceId }: { instanceId: string }) {
   const [detecting, setDetecting] = useState(false);
   const instName = useTargetInstance("bazarr", instanceId)?.name ?? "Bazarr";
 
-  const addresses = [status.detection?.radarr.address, status.detection?.sonarr.address]
-    .filter(Boolean)
-    .join(" and ");
+  const anyAddress = Boolean(
+    status.detection?.radarr.address || status.detection?.sonarr.address,
+  );
+  // Trouble only. Progress shows on the Detect button: a line that comes and
+  // goes with each read would make the screen jump.
+  const statusText = status.detectError
+    ? "Couldn't read Bazarr's settings. Check the connection above."
+    : !status.detecting && status.detection && !anyAddress
+      ? "Bazarr has no Radarr or Sonarr set up."
+      : null;
 
   // Re-reads Bazarr's settings only; the user's choices stay. Picking the
   // detected instance is what returns a row to automatic.
@@ -100,11 +107,10 @@ function LinksBody({ instanceId }: { instanceId: string }) {
     <Card className="gap-4 mb-4">
       <View className="gap-1">
         <Text className="text-zinc-400 text-xs font-semibold uppercase tracking-wider">
-          Connected apps
+          Connected instances
         </Text>
         <Text className="text-zinc-500 text-xs">
-          Subtitles from this Bazarr show on the movie and series pages of these
-          instances.
+          Configure the Radarr and Sonarr instances Bazarr is connected to.
         </Text>
       </View>
 
@@ -114,6 +120,7 @@ function LinksBody({ instanceId }: { instanceId: string }) {
         bazarrName={instName}
         state={status.radarr}
         detectedId={status.detection?.radarr.instanceId ?? null}
+        address={status.detection?.radarr.address ?? null}
         detectionStatus={
           status.detection ? "done" : status.detectError ? "failed" : "pending"
         }
@@ -124,23 +131,24 @@ function LinksBody({ instanceId }: { instanceId: string }) {
         bazarrName={instName}
         state={status.sonarr}
         detectedId={status.detection?.sonarr.instanceId ?? null}
+        address={status.detection?.sonarr.address ?? null}
         detectionStatus={
           status.detection ? "done" : status.detectError ? "failed" : "pending"
         }
       />
 
       <View className="flex-row items-center gap-3">
-        <Text className="text-zinc-500 text-xs flex-1">
-          {status.detectError
-            ? "Couldn't read Bazarr's settings. Check the connection above."
-            : addresses
-              ? `Bazarr reaches ${addresses}`
-              : status.detecting
-                ? "Reading Bazarr's settings…"
-                : "Bazarr has no Radarr or Sonarr set up."}
-        </Text>
+        <View className="flex-1 gap-1">
+          {statusText ? (
+            <Text className="text-zinc-500 text-xs">{statusText}</Text>
+          ) : null}
+          <Text className="text-zinc-500 text-xs">
+            Compares the API keys Dashboarr uses with the ones Bazarr uses for
+            Radarr and Sonarr.
+          </Text>
+        </View>
         <Button
-          label={detecting ? "Detecting…" : "Detect again"}
+          label={detecting ? "Detecting…" : "Detect"}
           variant="outline"
           size="sm"
           onPress={detectAgain}
@@ -148,12 +156,6 @@ function LinksBody({ instanceId }: { instanceId: string }) {
           icon={detecting ? undefined : <Icon icon={ScanSearch} size={14} color="#a1a1aa" />}
         />
       </View>
-
-      <Text className="text-zinc-500 text-xs">
-        Detection fetches Bazarr&apos;s settings and compares the API key and
-        address it has for each app with the instances on this phone. Only the
-        result is kept; nothing else from those settings is used or stored.
-      </Text>
     </Card>
   );
 }
@@ -164,6 +166,7 @@ function LinkSelect({
   bazarrName,
   state,
   detectedId,
+  address,
   detectionStatus,
 }: {
   kind: ArrKind;
@@ -171,6 +174,8 @@ function LinkSelect({
   bazarrName: string;
   state: LinkState;
   detectedId: string | null;
+  // Where Bazarr connects to this Radarr or Sonarr, e.g. "radarr:7878".
+  address: string | null;
   // Whether Bazarr's settings have been read yet, or couldn't be.
   detectionStatus: "pending" | "failed" | "done";
 }) {
@@ -300,12 +305,29 @@ function LinkSelect({
 
   return (
     <Select<string>
-      label={`${label} for ${bazarrName}`}
+      label={label}
       value={value}
       options={options}
       onChange={pick}
       placeholder="Not linked"
+      fieldAccessory={address ? <AddressChip address={address} /> : undefined}
     />
   );
 }
 
+// Where Bazarr connects to an instance, as written in Bazarr's settings. It
+// keeps its full width unless it is longer than most of the field.
+function AddressChip({ address }: { address: string }) {
+  return (
+    <View
+      className="flex-row items-center gap-1 rounded-full bg-zinc-800 px-2 py-0.5 mx-2 max-w-[60%] shrink"
+      accessible
+      accessibilityLabel={`Bazarr connects to ${address}`}
+    >
+      <Icon icon={Network} size={12} color="#a1a1aa" />
+      <Text className="text-zinc-400 text-xs font-mono shrink" numberOfLines={1}>
+        {address}
+      </Text>
+    </View>
+  );
+}
