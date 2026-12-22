@@ -7,11 +7,12 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { Toggle } from "@/components/ui/toggle";
 import { SheetHeader } from "@/components/ui/sheet-header";
+import { ToastOverlay } from "@/components/ui/toast";
 import { useSheetBottomPadding } from "@/hooks/use-bottom-inset";
 import { useServiceImage } from "@/hooks/use-service-image";
 import { useAddBinderyBook } from "@/hooks/use-bindery";
 import {
-  isBinderyConflict,
+  binderyBookConflict,
   binderyRatingLabel,
   binderyReleaseYear,
   binderySearchImageSource,
@@ -81,7 +82,7 @@ export function AddBookSheet({ result, visible, onClose }: AddBookSheetProps) {
       {
         onSuccess: onClose,
         onError: (err) => {
-          if (isBinderyConflict(err)) onClose();
+          if (binderyBookConflict(err)) onClose();
         },
       },
     );
@@ -97,75 +98,79 @@ export function AddBookSheet({ result, visible, onClose }: AddBookSheetProps) {
       <View className="flex-1 bg-background">
         <SheetHeader title="Add Book" onClose={onClose} />
 
-        <ScrollView contentContainerClassName="px-4 py-4 pb-8">
-          <View className="flex-row gap-3 mb-5">
-            {coverUrl ? (
-              <Image
-                source={{ uri: coverUrl }}
-                className="rounded-lg bg-surface-light w-[5.7rem] h-[8.6rem]"
-                contentFit="cover"
-                cachePolicy="memory-disk"
-                transition={200}
-                recyclingKey={coverUrl}
-                onError={onCoverError}
-              />
-            ) : (
-              <View className="rounded-lg bg-surface-light items-center justify-center w-[5.7rem] h-[8.6rem]">
-                <Icon icon={BookOpen} size={24} color="#71717a" />
-              </View>
-            )}
-            <View className="flex-1 justify-center">
-              <Text className="text-zinc-100 text-base font-semibold" numberOfLines={3}>
-                {result.title}
-              </Text>
-              {result.author?.authorName ? (
-                <Text className="text-zinc-400 text-sm mt-0.5" numberOfLines={2}>
-                  {result.author.authorName}
+        {/* A failed add keeps the sheet open, and root toasts sit behind it. */}
+        <View className="flex-1">
+          <ScrollView contentContainerClassName="px-4 py-4 pb-8">
+            <View className="flex-row gap-3 mb-5">
+              {coverUrl ? (
+                <Image
+                  source={{ uri: coverUrl }}
+                  className="rounded-lg bg-surface-light w-[5.7rem] h-[8.6rem]"
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={200}
+                  recyclingKey={coverUrl}
+                  onError={onCoverError}
+                />
+              ) : (
+                <View className="rounded-lg bg-surface-light items-center justify-center w-[5.7rem] h-[8.6rem]">
+                  <Icon icon={BookOpen} size={24} color="#71717a" />
+                </View>
+              )}
+              <View className="flex-1 justify-center">
+                <Text className="text-zinc-100 text-base font-semibold" numberOfLines={3}>
+                  {result.title}
                 </Text>
-              ) : null}
-              <View className="mt-2 gap-1">
-                {details.map((d) => (
-                  <View key={d.label} className="flex-row gap-2">
-                    <Text className="text-zinc-500 text-xs w-[4.6rem]">{d.label}</Text>
-                    <Text className="text-zinc-300 text-xs flex-1" numberOfLines={1}>
-                      {d.value}
-                    </Text>
-                  </View>
-                ))}
+                {result.author?.authorName ? (
+                  <Text className="text-zinc-400 text-sm mt-0.5" numberOfLines={2}>
+                    {result.author.authorName}
+                  </Text>
+                ) : null}
+                <View className="mt-2 gap-1">
+                  {details.map((d) => (
+                    <View key={d.label} className="flex-row gap-2">
+                      <Text className="text-zinc-500 text-xs w-[4.6rem]">{d.label}</Text>
+                      <Text className="text-zinc-300 text-xs flex-1" numberOfLines={1}>
+                        {d.value}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               </View>
             </View>
-          </View>
 
-          {result.isbns?.length ? (
-            <View className="mb-5">
-              <Text className="text-zinc-500 text-xs mb-1">ISBNs</Text>
-              <Text className="text-zinc-300 text-xs" numberOfLines={2}>
-                {result.isbns.slice(0, 6).join("   ")}
+            {result.isbns?.length ? (
+              <View className="mb-5">
+                <Text className="text-zinc-500 text-xs mb-1">ISBNs</Text>
+                <Text className="text-zinc-300 text-xs" numberOfLines={2}>
+                  {result.isbns.slice(0, 6).join("   ")}
+                </Text>
+              </View>
+            ) : null}
+
+            {result.description ? (
+              <Text className="text-zinc-400 text-sm mb-5" numberOfLines={6}>
+                {result.description}
               </Text>
-            </View>
-          ) : null}
+            ) : null}
 
-          {result.description ? (
-            <Text className="text-zinc-400 text-sm mb-5" numberOfLines={6}>
-              {result.description}
-            </Text>
-          ) : null}
+            <Select
+              label="Format"
+              value={format}
+              options={FORMAT_OPTIONS}
+              onChange={setFormat}
+              containerClassName="mb-4"
+            />
 
-          <Select
-            label="Format"
-            value={format}
-            options={FORMAT_OPTIONS}
-            onChange={setFormat}
-            containerClassName="mb-4"
-          />
-
-          <Toggle
-            label="Search indexers after adding"
-            description="Try to grab the book automatically once it's added"
-            value={searchOnAdd}
-            onValueChange={setSearchOnAdd}
-          />
-        </ScrollView>
+            <Toggle
+              label="Search indexers after adding"
+              description="Try to grab the book automatically once it's added"
+              value={searchOnAdd}
+              onValueChange={setSearchOnAdd}
+            />
+          </ScrollView>
+          <ToastOverlay />
+        </View>
 
         <View className="px-4 pt-3 border-t border-border" style={footerPadding}>
           <Button

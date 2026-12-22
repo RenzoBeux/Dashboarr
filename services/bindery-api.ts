@@ -10,8 +10,6 @@ import type {
   BinderyAuthorSearchResult,
   BinderyAddBookPayload,
   BinderyBookSearchResult,
-  BinderySeries,
-  BinderySeriesSearchResult,
   BinderyBook,
   BinderyBookStatus,
   BinderyAddAuthorPayload,
@@ -428,37 +426,6 @@ export function addBook(
   return serviceRequest<BinderyBook>("bindery", "/author/book", {
     method: "POST",
     body: JSON.stringify(payload),
-    headers: { "Content-Type": "application/json" },
-    instanceId,
-  });
-}
-
-/** Searches Hardcover for series. Fails unless Hardcover is configured. */
-export async function searchSeries(
-  term: string,
-  instanceId?: string,
-): Promise<BinderySeriesSearchResult[]> {
-  const data = await serviceRequest<unknown>("bindery", "/series/hardcover/search", {
-    params: { term, limit: 20 },
-    instanceId,
-  });
-  return unwrapBinderyList<BinderySeriesSearchResult>(data).items;
-}
-
-/**
- * Creates a series from a Hardcover result and links it. Answers 409 with
- * `seriesId` when a series is already linked to it.
- */
-export function addSeries(
-  result: BinderySeriesSearchResult,
-  instanceId?: string,
-): Promise<BinderySeries> {
-  const { foreignId, providerId, slug, title, authorName, bookCount, confidence } = result;
-  return serviceRequest<BinderySeries>("bindery", "/series", {
-    method: "POST",
-    body: JSON.stringify({
-      hardcover: { foreignId, providerId, slug, title, authorName, bookCount, confidence },
-    }),
     headers: { "Content-Type": "application/json" },
     instanceId,
   });

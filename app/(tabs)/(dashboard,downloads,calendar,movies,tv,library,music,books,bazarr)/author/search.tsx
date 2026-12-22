@@ -13,19 +13,17 @@ import { AddBookSheet } from "@/components/bindery/add-book-sheet";
 import { ArrLibraryRow } from "@/components/search/arr-library-row";
 import { BinderySearchRow } from "@/components/search/bindery-search-row";
 import { BinderyBookSearchRow } from "@/components/search/bindery-book-search-row";
-import { BinderySeriesSearchRow } from "@/components/search/bindery-series-search-row";
 import { useBinderySearchRows } from "@/hooks/use-arr-search-rows";
-import { useBinderyBookSearch, useBinderySeriesSearch } from "@/hooks/use-bindery";
+import { useBinderyBookSearch } from "@/hooks/use-bindery";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { binderyErrorMessage } from "@/lib/bindery-normalize";
 import type { BinderyAuthorSearchResult, BinderyBookSearchResult } from "@/lib/types";
 
-type SearchMode = "authors" | "books" | "series";
+type SearchMode = "authors" | "books";
 
 const MODES: { value: SearchMode; label: string; placeholder: string }[] = [
   { value: "authors", label: "Authors", placeholder: "Search for an author..." },
   { value: "books", label: "Books", placeholder: "Title, ISBN or ASIN..." },
-  { value: "series", label: "Series", placeholder: "Search Hardcover for a series..." },
 ];
 
 const MIN_QUERY = 2;
@@ -57,7 +55,6 @@ export default function AuthorSearchScreen() {
 
       {mode === "authors" && <AuthorResults query={query} />}
       {mode === "books" && <BookResults query={query} />}
-      {mode === "series" && <SeriesResults query={query} />}
     </ScreenWrapper>
   );
 }
@@ -124,6 +121,9 @@ function BookResults({ query }: { query: string }) {
   const debounced = useDebouncedValue(trimmed, DEBOUNCE_MS);
   const search = useBinderyBookSearch(debounced);
   const results = debounced.length >= MIN_QUERY ? (search.data ?? []) : [];
+  // A pending debounce counts as loading so the empty state doesn't flash.
+  const isLoading =
+    trimmed.length >= MIN_QUERY && (search.isFetching || debounced !== trimmed);
   const [selected, setSelected] = useState<BinderyBookSearchResult | null>(null);
 
   return (
@@ -131,7 +131,7 @@ function BookResults({ query }: { query: string }) {
       <SearchStatus
         query={query}
         noun="books"
-        isLoading={isPending(trimmed, debounced, search.isFetching)}
+        isLoading={isLoading}
         isError={search.isError}
         error={search.error}
         isEmpty={results.length === 0}
@@ -155,38 +155,6 @@ function BookResults({ query }: { query: string }) {
       />
     </>
   );
-}
-
-function SeriesResults({ query }: { query: string }) {
-  const trimmed = query.trim();
-  const debounced = useDebouncedValue(trimmed, DEBOUNCE_MS);
-  const search = useBinderySeriesSearch(debounced);
-  const results = debounced.length >= MIN_QUERY ? (search.data ?? []) : [];
-
-  return (
-    <>
-      <SearchStatus
-        query={query}
-        noun="series"
-        isLoading={isPending(trimmed, debounced, search.isFetching)}
-        isError={search.isError}
-        error={search.error}
-        isEmpty={results.length === 0}
-      />
-      {results.length > 0 && (
-        <View className="gap-3">
-          {results.map((result, i) => (
-            <BinderySeriesSearchRow key={`${result.foreignId}:${i}`} result={result} />
-          ))}
-        </View>
-      )}
-    </>
-  );
-}
-
-// A pending debounce counts as loading so the empty state doesn't flash.
-function isPending(trimmed: string, debounced: string, isFetching: boolean): boolean {
-  return trimmed.length >= MIN_QUERY && (isFetching || debounced !== trimmed);
 }
 
 function SearchStatus({

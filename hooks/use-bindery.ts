@@ -27,21 +27,18 @@ import {
   searchBooks,
   lookupBook,
   addBook,
-  searchSeries,
-  addSeries,
   type BinderyAuthorQuery,
 } from "@/services/bindery-api";
 import {
   binderyErrorMessage,
   classifyBinderyBookQuery,
-  isBinderyConflict,
+  binderyBookConflict,
 } from "@/lib/bindery-normalize";
 import { toast, toastError } from "@/components/ui/toast";
 import type {
   BinderyAddBookPayload,
   BinderyAuthor,
   BinderyBook,
-  BinderySeriesSearchResult,
 } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
@@ -201,18 +198,6 @@ export function useBinderyBookSearch(term: string, instanceId?: string) {
   });
 }
 
-export function useBinderySeriesSearch(term: string, instanceId?: string) {
-  const { instanceId: id, enabled } = useInstanceTarget("bindery", instanceId);
-  return useQuery({
-    queryKey: ["bindery", id, "seriesSearch", term],
-    queryFn: () => searchSeries(term, id ?? undefined),
-    enabled: enabled && term.length >= 2 && !!id,
-    placeholderData: keepPreviousData,
-    // Usually fails because Hardcover isn't configured; retrying won't help.
-    retry: false,
-  });
-}
-
 // --- Mutations ---
 
 export function useAddBinderyBook(instanceId?: string) {
@@ -223,8 +208,14 @@ export function useAddBinderyBook(instanceId?: string) {
       addBook(payload, id ?? undefined),
     onSuccess: (_data, { title }) => toast(`${title} added to Bindery`),
     onError: (err, { title }) => {
-      if (isBinderyConflict(err)) {
-        toast(`${title} is already in your library`, "info");
+      const conflict = binderyBookConflict(err);
+      if (conflict) {
+        toast(
+          conflict.formatWidened
+            ? `${title} is already in your library, now set to both formats`
+            : `${title} is already in your library`,
+          "info",
+        );
       } else {
         toastError("Failed to add book", err, (m) => binderyErrorMessage(err) ?? m);
       }
@@ -236,21 +227,6 @@ export function useAddBinderyBook(instanceId?: string) {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "books"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "bookSearch"] });
-    },
-  });
-}
-
-export function useAddBinderySeries(instanceId?: string) {
-  const { instanceId: id } = useInstanceTarget("bindery", instanceId);
-  return useMutation({
-    mutationFn: (result: BinderySeriesSearchResult) => addSeries(result, id ?? undefined),
-    onSuccess: (_data, result) => toast(`${result.title} added to Bindery`),
-    onError: (err, result) => {
-      if (isBinderyConflict(err)) {
-        toast(`${result.title} is already in Bindery`, "info");
-      } else {
-        toastError("Failed to add series", err, (m) => binderyErrorMessage(err) ?? m);
-      }
     },
   });
 }

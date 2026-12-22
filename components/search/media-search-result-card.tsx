@@ -37,7 +37,6 @@ interface MediaSearchResultCardProps {
   addPending?: boolean;
   /** Unused when `alreadyAdded` — library rows have nothing to add. */
   onQuickAdd?: () => void;
-  /** Omit to hide the advanced button. */
   onAdvanced?: () => void;
   /** When set, tapping a not-yet-added card calls this. */
   onSelect?: () => void;
@@ -116,11 +115,9 @@ export function MediaSearchResultCard({
         </View>
       ) : (
         <View className="flex-row items-center self-center">
-          {onAdvanced ? (
-            <Pressable onPress={onAdvanced} className="p-2 active:opacity-70" hitSlop={4}>
-              <Icon icon={SlidersHorizontal} size={18} color="#a1a1aa" />
-            </Pressable>
-          ) : null}
+          <Pressable onPress={onAdvanced} className="p-2 active:opacity-70" hitSlop={4}>
+            <Icon icon={SlidersHorizontal} size={18} color="#a1a1aa" />
+          </Pressable>
           <Pressable
             onPress={onQuickAdd}
             className="p-2 active:opacity-70"

@@ -1290,23 +1290,6 @@ export interface BinderyAddBookPayload {
   mediaType?: BinderyMediaType;
 }
 
-// Result from /series/hardcover/search (requires Hardcover to be configured).
-export interface BinderySeriesSearchResult {
-  foreignId: string;
-  providerId: string;
-  slug?: string;
-  title: string;
-  authorName: string;
-  bookCount: number;
-  books?: string[];
-  confidence?: number;
-}
-
-export interface BinderySeries {
-  id: number;
-  title: string;
-}
-
 export interface BinderyAddAuthorPayload {
   foreignAuthorId: string;
   authorName: string;

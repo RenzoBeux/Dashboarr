@@ -258,7 +258,7 @@ export type { BinderyListEnvelope };
 const ISBN_RE = /^97[89]\d{10}$|^\d{9}[\dX]$/;
 const ASIN_RE = /^B[0-9A-Z]{9}$/i;
 // Hyphen look-alikes and whitespace, common in ISBNs copied from web pages.
-const ISBN_SEPARATORS = /[-­‐-―−\s]/g;
+const ISBN_SEPARATORS = /[-\u00ad\u2010-\u2015\u2212\s]/g;
 
 export type BinderyBookQuery =
   | { kind: "isbn"; isbn: string }
@@ -287,9 +287,20 @@ export function binderyErrorMessage(err: unknown): string | undefined {
   return undefined;
 }
 
-/** True for the 409 Bindery answers when adding something already added. */
-export function isBinderyConflict(err: unknown): boolean {
-  return (err as { status?: unknown } | null)?.status === 409;
+/**
+ * The "already in your library" 409 from POST /author/book, told apart from its
+ * other 409s by `existingBookId`. `formatWidened` means the request also
+ * switched that book to both formats.
+ */
+export function binderyBookConflict(err: unknown): { formatWidened: boolean } | undefined {
+  const { status, body } = (err ?? {}) as { status?: unknown; body?: unknown };
+  if (status !== 409 || !body || typeof body !== "object") return undefined;
+  const { existingBookId, formatWidened } = body as {
+    existingBookId?: unknown;
+    formatWidened?: unknown;
+  };
+  if (typeof existingBookId !== "number") return undefined;
+  return { formatWidened: formatWidened === true };
 }
 
 /**
@@ -314,12 +325,13 @@ export function binderyReleaseYear(releaseDate: string | null | undefined): stri
   return year && /^\d{4}$/.test(year) && year !== "0001" ? year : undefined;
 }
 
-/** "★ 4.16 (700)", or undefined when there is no rating. */
+/** "4.16 (700 ratings)", or undefined when there is no rating. */
 export function binderyRatingLabel(
   averageRating: number | undefined,
   ratingsCount: number | undefined,
 ): string | undefined {
   if (!averageRating || averageRating <= 0) return undefined;
-  const avg = `★ ${averageRating.toFixed(2)}`;
-  return ratingsCount ? `${avg} (${ratingsCount.toLocaleString()})` : avg;
+  const avg = averageRating.toFixed(2);
+  if (!ratingsCount) return avg;
+  return `${avg} (${ratingsCount.toLocaleString()} ${ratingsCount === 1 ? "rating" : "ratings"})`;
 }

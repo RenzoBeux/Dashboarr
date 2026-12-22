@@ -9,7 +9,7 @@ import {
   BINDERY_PAGE_LIMIT,
   classifyBinderyBookQuery,
   binderyErrorMessage,
-  isBinderyConflict,
+  binderyBookConflict,
   binderySearchImageSource,
   binderyReleaseYear,
   binderyRatingLabel,
@@ -359,11 +359,26 @@ describe("binderyErrorMessage", () => {
   });
 });
 
-describe("isBinderyConflict", () => {
-  it("is true only for a 409", () => {
-    expect(isBinderyConflict({ status: 409 })).toBe(true);
-    expect(isBinderyConflict({ status: 422 })).toBe(false);
-    expect(isBinderyConflict(new Error("x"))).toBe(false);
+describe("binderyBookConflict", () => {
+  it("matches a 409 that names the existing book", () => {
+    expect(binderyBookConflict({ status: 409, body: { existingBookId: 42 } })).toEqual({
+      formatWidened: false,
+    });
+    expect(
+      binderyBookConflict({ status: 409, body: { existingBookId: 42, formatWidened: true } }),
+    ).toEqual({ formatWidened: true });
+  });
+
+  it("ignores the other 409s and other errors", () => {
+    expect(
+      binderyBookConflict({ status: 409, body: { error: "author already exists" } }),
+    ).toBeUndefined();
+    expect(
+      binderyBookConflict({ status: 409, body: { error: "book is held by another user" } }),
+    ).toBeUndefined();
+    expect(binderyBookConflict({ status: 422, body: { existingBookId: 42 } })).toBeUndefined();
+    expect(binderyBookConflict(new Error("x"))).toBeUndefined();
+    expect(binderyBookConflict(null)).toBeUndefined();
   });
 });
 
@@ -399,8 +414,9 @@ describe("binderyReleaseYear", () => {
 
 describe("binderyRatingLabel", () => {
   it("formats the average and count", () => {
-    expect(binderyRatingLabel(4.163, 700)).toBe("★ 4.16 (700)");
-    expect(binderyRatingLabel(4, undefined)).toBe("★ 4.00");
+    expect(binderyRatingLabel(4.163, 700)).toBe("4.16 (700 ratings)");
+    expect(binderyRatingLabel(4, 1)).toBe("4.00 (1 rating)");
+    expect(binderyRatingLabel(4, undefined)).toBe("4.00");
   });
 
   it("returns undefined without a rating", () => {
