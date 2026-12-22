@@ -63,7 +63,7 @@ export function MediaDetailsSections({ item, details, region }: {
       {overview || details?.tagline ? (
         <View className="mt-5">
           <SectionLabel>Overview</SectionLabel>
-          {details?.tagline ? <Text className="italic text-zinc-300 mb-2">{details.tagline}</Text> : null}
+          {details?.tagline ? <Text className="italic text-zinc-300 text-sm mb-2">{details.tagline}</Text> : null}
           {overview ? <ExpandableText text={overview} /> : null}
         </View>
       ) : null}

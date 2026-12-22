@@ -567,11 +567,12 @@ export function MediaDetailModal({
               ) : null}
             </View>
 
+            {/* The search result already carries the overview, so it shows
+                at once; only the extra details wait on the request. */}
+            <MediaDetailsSections key={`${mediaKind}-${item.id}`} item={item} details={detailsData} region={region} />
             {detailsQuery.isLoading && !detailsData ? (
               <Skeleton height={72} className="mt-5" />
-            ) : (
-              <MediaDetailsSections key={`${mediaKind}-${item.id}`} item={item} details={detailsData} region={region} />
-            )}
+            ) : null}
 
             <View className="h-8" />
           </View>
