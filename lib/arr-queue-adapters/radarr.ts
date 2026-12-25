@@ -1,5 +1,5 @@
 import {
-  getWantedMissing,
+  getAllWantedMissing,
   getRadarrPoster,
   removeFromQueue,
   forceImportQueueItem,
@@ -24,7 +24,9 @@ export const radarrArrQueueAdapter: ArrQueueAdapter = {
   mediaType: "movie",
 
   queueQueryKey: (instanceId) => ["radarr", instanceId, "queue"] as const,
-  wantedQueryKey: (instanceId) => ["radarr", instanceId, "wanted"] as const,
+  // Shares the full wanted/missing cache entry with useWantedMissing and
+  // StillPendingCard so filtering by isAvailable does not double-fetch.
+  wantedQueryKey: (instanceId) => ["radarr", instanceId, "wanted", "all"] as const,
 
   // Same key + args as useRadarrQueue, so the widget shares its cache entry.
   fetchQueue: (instanceId) => fetchRadarrQueue(instanceId),
@@ -55,8 +57,14 @@ export const radarrArrQueueAdapter: ArrQueueAdapter = {
       };
     }),
 
-  fetchWanted: (instanceId) => getWantedMissing(1, 1, instanceId),
-  wantedCount: (data) => (data as RadarrWantedMissing).totalRecords ?? 0,
+  // Radarr's /wanted/missing includes monitored movies that have not been
+  // released yet (isAvailable: false). Walk the full list (cached under the
+  // shared ["radarr", id, "wanted", "all"] key) and count only available movies
+  // so unreleased titles don't show a Missing badge or block hide-when-empty.
+  fetchWanted: (instanceId) => getAllWantedMissing(instanceId),
+  wantedCount: (data) =>
+    ((data as RadarrWantedMissing).records ?? []).filter((m) => m.isAvailable)
+      .length,
 
   removeFromQueue: (instanceId, queueId, opts) =>
     removeFromQueue(queueId, opts, instanceId),
