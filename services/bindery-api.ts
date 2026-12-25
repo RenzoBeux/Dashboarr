@@ -69,6 +69,15 @@ export function getAuthors(
   );
 }
 
+/** How many authors there are: one row, read the envelope total. */
+export async function getAuthorCount(instanceId?: string): Promise<number> {
+  const data = await serviceRequest<unknown>("bindery", "/author", {
+    params: { limit: 1, offset: 0 },
+    instanceId,
+  });
+  return unwrapBinderyList<BinderyAuthor>(data).total;
+}
+
 /**
  * Author detail. Unlike the list response this embeds the full `books[]` array
  * (image-proxied like the parent), which is where real per-status counts come

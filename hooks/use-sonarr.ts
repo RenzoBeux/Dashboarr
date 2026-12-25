@@ -13,7 +13,6 @@ import {
   deleteEpisodeFile,
   deleteEpisodeFiles,
   getCalendar,
-  getHistory,
   getEpisodeHistory,
   searchSeries,
   addSeries,
@@ -33,15 +32,18 @@ import {
   getReleasesForSeason,
   grabSonarrRelease,
 } from "@/services/sonarr-api";
+import { getArrHistorySignature } from "@/services/arr-signature";
 import { toast, toastError } from "@/components/ui/toast";
 import type { SonarrEpisode, SonarrSeries } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
+import { sonarrHistoryQuery } from "@/lib/arr-history-query";
 import { sonarrQueueQuery } from "@/lib/arr-queue-query";
 import { describeGrabFailure } from "@/lib/download-client-error";
 import { scheduleGrabRecheck } from "@/lib/post-grab-refresh";
 import { DISK_RESCAN_RECHECK_MS } from "@/lib/arr-filesystem";
 import { getDateOffset } from "@/lib/utils";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
+import { useCheckedList } from "@/hooks/use-checked-list";
 import { useArrTags } from "@/hooks/use-arr-tags";
 
 // Per-instance cache keying: see use-qbittorrent.ts and use-radarr.ts for the
@@ -60,6 +62,17 @@ export function useSonarrSeries(instanceId?: string, active = true, staleTime?: 
     // Spread, not `staleTime: undefined`, which would override the client's
     // default for every other caller.
     ...(staleTime !== undefined && { staleTime }),
+  });
+}
+
+// The same list for the Library view, which keeps it up to date on screen.
+export function useSonarrLibrary(instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("sonarr", instanceId);
+  return useCheckedList({
+    queryKey: ["sonarr", id, "series"],
+    queryFn: () => getSeries(id ?? undefined),
+    enabled: enabled && !!id,
+    readSignature: () => getArrHistorySignature("sonarr", id ?? undefined),
   });
 }
 
@@ -166,9 +179,7 @@ export function useSonarrEpisodeHistory(episodeId: number, instanceId?: string) 
 export function useSonarrHistory(instanceId?: string, active = true) {
   const { instanceId: id, enabled } = useInstanceTarget("sonarr", instanceId);
   return useQuery({
-    queryKey: ["sonarr", id, "history"],
-    queryFn: () => getHistory(1, 50, id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
+    ...sonarrHistoryQuery(id ?? undefined),
     enabled: enabled && !!id && active,
   });
 }
@@ -228,6 +239,13 @@ export function useToggleEpisodeMonitored(instanceId?: string) {
     }) => toggleEpisodeMonitored(episodeId, monitored, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sonarr", id, "episodes"] });
+      // Its episode counts changed. Only marked: the library's next check reloads
+      // it once, not once per episode tapped here.
+      queryClient.invalidateQueries({
+        queryKey: ["sonarr", id, "series"],
+        exact: true,
+        refetchType: "none",
+      });
     },
   });
 }

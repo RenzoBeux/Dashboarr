@@ -1,5 +1,6 @@
 import {
   SubsonicApiError,
+  artistCountsDue,
   isSubsonicAuthError,
   randomSalt,
   readSubsonicEnvelope,
@@ -200,6 +201,43 @@ describe("summarizeLibraries", () => {
       lastScanAt: null,
       scanning: false,
     });
+  });
+});
+
+describe("artistCountsDue", () => {
+  const LAST_SCAN = "2026-08-20T10:00:00Z";
+  const MINUTE = 60_000;
+  const cached = { counts: { artists: 3, albums: 9 }, lastScan: LAST_SCAN, loadedAt: 1_000_000 };
+  const at = (age: number) => cached.loadedAt + age;
+  const scan = (scanning: boolean, lastScan: string | undefined = LAST_SCAN) => ({
+    scanning,
+    count: 10,
+    folderCount: 2,
+    lastScan,
+  });
+
+  it("keeps the totals while nothing was scanned, up to 15 minutes", () => {
+    expect(artistCountsDue(cached, scan(false), at(0))).toBe(false);
+    expect(artistCountsDue(cached, scan(false), at(15 * MINUTE - 1))).toBe(false);
+    expect(artistCountsDue(cached, scan(false), at(15 * MINUTE))).toBe(true);
+  });
+
+  it("reloads once a minute while a scan runs", () => {
+    expect(artistCountsDue(cached, scan(true), at(3000))).toBe(false);
+    expect(artistCountsDue(cached, scan(true), at(MINUTE))).toBe(true);
+  });
+
+  // Navidrome can report the new lastScan a moment before scanning turns false.
+  it("reloads at once when a scan finished, whatever the scanning flag says", () => {
+    expect(artistCountsDue(cached, scan(false, "2026-08-20T11:00:00Z"), at(1))).toBe(true);
+    expect(artistCountsDue(cached, scan(true, "2026-08-20T11:00:00Z"), at(1))).toBe(true);
+  });
+
+  it("still works by age when the server sends no lastScan", () => {
+    const noScan = { ...cached, lastScan: undefined };
+    const status = { scanning: false, count: 10, folderCount: 2 };
+    expect(artistCountsDue(noScan, status, at(MINUTE))).toBe(false);
+    expect(artistCountsDue(noScan, status, at(15 * MINUTE))).toBe(true);
   });
 });
 

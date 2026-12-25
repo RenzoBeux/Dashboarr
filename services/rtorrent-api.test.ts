@@ -23,6 +23,7 @@ import { useConfigStore } from "@/store/config-store";
 import {
   getRtorrentTorrents,
   getRtorrentGlobalStats,
+  readRtorrentList,
   deriveStatus,
   sanitizeCommandArg,
 } from "@/services/rtorrent-api";
@@ -60,6 +61,13 @@ describe("rtorrent-api (demo mode)", () => {
     expect(seeding.progress).toBe(1);
 
     expect(paused.status).toBe("paused");
+  });
+
+  it("keeps listing the demo torrents on repeated polls", async () => {
+    const first = await readRtorrentList("demo");
+    const second = await readRtorrentList("demo", undefined, first);
+    expect(second.torrents).toEqual(first.torrents);
+    expect(second.torrents).toHaveLength(3);
   });
 
   it("reads global stats", async () => {

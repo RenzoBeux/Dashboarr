@@ -276,3 +276,9 @@ export function formatReleaseAge(
   if (ageDays < 365) return `${Math.round(ageDays / 30)}mo`;
   return `${(ageDays / 365).toFixed(1)}y`;
 }
+
+// Date.now() can jump backwards, so an age below zero counts as too old.
+export function isYoungerThan(timestamp: number, maxAge: number, now: number): boolean {
+  const age = now - timestamp;
+  return age >= 0 && age < maxAge;
+}

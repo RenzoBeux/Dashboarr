@@ -12,12 +12,15 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { delugeTorrentsQuery } from "@/hooks/use-deluge";
+import { rtorrentTorrentsQuery } from "@/hooks/use-rtorrent";
 import { useTorrentPosterMap } from "@/hooks/use-torrent-poster-map";
 import { useWorkspaceScopedInstances } from "@/hooks/use-workspace-instances";
 import { lightHaptic } from "@/lib/haptics";
 import { formatSpeed, formatEta } from "@/lib/utils";
 import { useWidgetSettings } from "@/hooks/use-widget-settings";
 import { useHideWhenEmpty } from "@/hooks/use-hide-when-empty";
+import { transmissionTorrentsQueryOptions } from "@/hooks/use-transmission";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   DOWNLOADS_DEFAULT_SETTINGS,
@@ -32,9 +35,6 @@ import {
   type QBTorrentFilter,
   type GetTorrentsOptions,
 } from "@/services/qbittorrent-api";
-import { getRtorrentTorrents } from "@/services/rtorrent-api";
-import { getTransmissionTorrents } from "@/services/transmission-api";
-import { getDelugeTorrents } from "@/services/deluge-api";
 import { qbittorrentTorrentAdapter } from "@/lib/torrent-adapters/qbittorrent";
 import { rtorrentTorrentAdapter } from "@/lib/torrent-adapters/rtorrent";
 import { transmissionTorrentAdapter } from "@/lib/torrent-adapters/transmission";
@@ -238,15 +238,11 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     "qbittorrent",
     settings.instanceIds,
   );
-  // rtorrent has no per-widget instance binding yet (phase 2) — include every
-  // attached enabled rtorrent instance, fetched in full (rtorrent returns the
-  // whole library in one call) and classified/sorted/capped client-side below.
+  // rTorrent, Transmission and Deluge have no per-widget instance binding yet:
+  // include every attached enabled instance. Their queries hold the whole list,
+  // which is classified, sorted and capped below.
   const rtInstances = useWorkspaceScopedInstances("rtorrent", undefined);
-  // Transmission, like rtorrent, has no per-widget instance binding yet and
-  // returns the whole library in one torrent-get call.
   const transInstances = useWorkspaceScopedInstances("transmission", undefined);
-  // Deluge, like rtorrent and Transmission, has no per-widget instance binding
-  // yet and returns the whole library in one core.get_torrents_status call.
   const delugeInstances = useWorkspaceScopedInstances("deluge", undefined);
 
   const qbQueries = useQueries({
@@ -258,28 +254,13 @@ export function DownloadCard({ slotId }: WidgetComponentProps) {
     })),
   });
   const rtQueries = useQueries({
-    queries: rtInstances.map((inst) => ({
-      queryKey: ["rtorrent", inst.id, "torrents", "all"] as const,
-      queryFn: () => getRtorrentTorrents(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: rtInstances.map((inst) => rtorrentTorrentsQuery(inst.id)),
   });
   const transQueries = useQueries({
-    queries: transInstances.map((inst) => ({
-      queryKey: ["transmission", inst.id, "torrents", "all"] as const,
-      queryFn: () => getTransmissionTorrents(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: transInstances.map((inst) => transmissionTorrentsQueryOptions(inst.id)),
   });
   const delugeQueries = useQueries({
-    queries: delugeInstances.map((inst) => ({
-      queryKey: ["deluge", inst.id, "torrents", "all"] as const,
-      queryFn: () => getDelugeTorrents(inst.id),
-      refetchInterval: POLLING_INTERVALS.activeTorrents,
-      enabled: true,
-    })),
+    queries: delugeInstances.map((inst) => delugeTorrentsQuery(inst.id)),
   });
   const posterMap = useTorrentPosterMap();
   const router = useRouter();

@@ -39,7 +39,7 @@ import { formatRuntime } from "@/lib/utils";
 import { useLibraryTagFilter } from "@/hooks/use-library-tag-filter";
 import { tagLabelResolver } from "@/lib/library-tags";
 import {
-  useRadarrMovies,
+  useRadarrLibrary,
   useRadarrQueue,
   useWantedMissing,
   useSearchForMovie,
@@ -537,7 +537,7 @@ function MovieLibrary({
   refreshControl: React.ReactElement<RefreshControlProps>;
   contentContainerStyle: React.ComponentProps<typeof MonitoredLibraryGrid>["contentContainerStyle"];
 }) {
-  const { data: movies, isLoading, error } = useRadarrMovies();
+  const { data: movies, isLoading, error } = useRadarrLibrary();
   const { data: queue } = useRadarrQueue();
   const { data: tags } = useRadarrTags();
   const router = useRouter();

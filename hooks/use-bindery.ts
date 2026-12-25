@@ -6,9 +6,11 @@ import {
 } from "@tanstack/react-query";
 import {
   getAuthors,
+  getAuthorCount,
   getAuthor,
   getBook,
   getWantedBooks,
+  getWantedCount,
   getQueue,
   addAuthor,
   updateAuthor,
@@ -42,6 +44,7 @@ import type {
 } from "@/lib/types";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
+import { useCheckedList } from "@/hooks/use-checked-list";
 
 // Per-instance cache keying: every hook accepts an optional `instanceId`. When
 // omitted the user's active Bindery is used (single-instance behavior); when
@@ -62,20 +65,31 @@ function normalizeAuthorQuery(query: BinderyAuthorQuery): BinderyAuthorQuery {
   return out;
 }
 
-export function useBinderyAuthors(
-  query: BinderyAuthorQuery = {},
-  instanceId?: string,
-) {
+// Every author in the default order, for lookups. `{}` is the normalized default
+// query, so this shares the Library view's cache entry.
+export function useBinderyAuthors(instanceId?: string) {
+  const { instanceId: id, enabled } = useInstanceTarget("bindery", instanceId);
+  return useQuery({
+    queryKey: ["bindery", id, "authors", {}],
+    queryFn: () => getAuthors({}, id ?? undefined),
+    enabled: enabled && !!id,
+  });
+}
+
+// The same list for the Library view, which keeps it up to date on screen. The
+// author count is the only small sign of a change: Bindery's history follows
+// books, and this list shows nothing that a grab or an import changes.
+export function useBinderyLibrary(query: BinderyAuthorQuery = {}, instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("bindery", instanceId);
   const normalized = normalizeAuthorQuery(query);
-  return useQuery({
+  return useCheckedList({
     queryKey: ["bindery", id, "authors", normalized],
     queryFn: () => getAuthors(normalized, id ?? undefined),
     enabled: enabled && !!id,
-    // Sorting and filtering happen server-side, so a changed key means a new
-    // request. Hold the previous page so the grid doesn't blank on every chip
-    // tap (same reasoning as useRadarrSearch, #304).
+    // Sorting happens server-side, so a new sort is a new request. Hold the old
+    // list meanwhile, so the grid doesn't blank (#304).
     placeholderData: keepPreviousData,
+    readSignature: () => getAuthorCount(id ?? undefined),
   });
 }
 
@@ -118,14 +132,14 @@ export function useBinderyQueue(instanceId?: string) {
 // cosmetic: the queue-issues banner invalidates adapter.wantedQueryKey() after
 // a removal so both the badge and this list refresh, and React Query matches
 // that key as a PREFIX. A sibling key (["bindery", id, "wantedCount"]) would
-// never be reached and the Wanted tab would sit stale until the 30s poll.
+// never be reached and the Wanted tab would sit stale until its next check.
 export function useBinderyWanted(instanceId?: string) {
   const { instanceId: id, enabled } = useInstanceTarget("bindery", instanceId);
-  return useQuery({
+  return useCheckedList({
     queryKey: ["bindery", id, "wanted", "all"],
     queryFn: () => getWantedBooks(id ?? undefined),
-    refetchInterval: POLLING_INTERVALS.queue,
     enabled: enabled && !!id,
+    readSignature: () => getWantedCount(id ?? undefined),
   });
 }
 
@@ -239,6 +253,7 @@ export function useAddBinderyAuthor(instanceId?: string) {
       addAuthor(payload, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
     },
   });
 }
@@ -283,6 +298,7 @@ export function useUpdateBinderyAuthor(instanceId?: string) {
     },
     onSettled: (_data, _err, { authorId }) => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "author", authorId] });
     },
   });
@@ -301,6 +317,7 @@ export function useDeleteBinderyAuthor(instanceId?: string) {
     }) => deleteAuthor(authorId, deleteFiles, id ?? undefined),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "authors"] });
+      queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
     },
     // No onError here on purpose: the detail screen passes its own so it can
     // keep the user on the page instead of popping. TanStack v5 runs both the
@@ -375,6 +392,11 @@ export function useDeleteBinderyBook(instanceId?: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "books"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
+      // The author's book count: see useToggleEpisodeMonitored in use-sonarr.ts.
+      queryClient.invalidateQueries({
+        queryKey: ["bindery", id, "authors"],
+        refetchType: "none",
+      });
     },
     // See useDeleteBinderyAuthor: the caller owns the error toast.
   });
@@ -416,6 +438,11 @@ export function useToggleBinderyBookExcluded(instanceId?: string) {
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "book", bookId] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "books"] });
       queryClient.invalidateQueries({ queryKey: ["bindery", id, "wanted"] });
+      // The author's book count: see useToggleEpisodeMonitored in use-sonarr.ts.
+      queryClient.invalidateQueries({
+        queryKey: ["bindery", id, "authors"],
+        refetchType: "none",
+      });
     },
     onError: (err) => toastError("Failed to update exclusion", err),
   });

@@ -46,7 +46,7 @@ import {
 import { SkeletonCardContent } from "@/components/ui/skeleton";
 import { ICON } from "@/lib/constants";
 import {
-  useBinderyAuthors,
+  useBinderyLibrary,
   useBinderyQueue,
   useBinderyWanted,
   useUpdateBinderyAuthor,
@@ -459,7 +459,7 @@ function AuthorLibrary({
 }) {
   // Sorting is server-side; the monitor filter stays client-side so the grid's
   // empty state can still tell "library is empty" from "nothing matches".
-  const { data: authors, isLoading, error } = useBinderyAuthors({ sort });
+  const { data: authors, isLoading, error } = useBinderyLibrary({ sort });
   const router = useRouter();
 
   // Undefined until the first load, so the grid can tell it from empty.

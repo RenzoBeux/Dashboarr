@@ -4,11 +4,13 @@ jest.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mockInvalidateQueries }),
 }));
 jest.mock("@/services/radarr-api", () => ({ deleteMovie: jest.fn(async () => {}) }));
+jest.mock("@/services/arr-signature", () => ({}));
 jest.mock("@/hooks/use-instance-target", () => ({
   useInstanceTarget: (_kind: string, instanceId: string) => ({ instanceId, enabled: true }),
 }));
 jest.mock("@/hooks/use-arr-tags", () => ({}));
 jest.mock("@/lib/arr-queue-query", () => ({}));
+jest.mock("@/lib/arr-history-query", () => ({}));
 jest.mock("@/components/ui/toast", () => ({}));
 
 import { useMutation } from "@tanstack/react-query";

@@ -8,17 +8,17 @@ import {
   ActionSheet,
   type ActionSheetAction,
 } from "@/components/ui/action-sheet";
-import { getHistory as getRadarrHistory, getRadarrPoster } from "@/services/radarr-api";
-import { getHistory as getSonarrHistory, getSonarrPoster } from "@/services/sonarr-api";
+import { getRadarrPoster } from "@/services/radarr-api";
+import { getSonarrPoster } from "@/services/sonarr-api";
 import { useConfigStore } from "@/store/config-store";
 import { useWidgetSettings } from "@/hooks/use-widget-settings";
 import { useHideWhenEmpty } from "@/hooks/use-hide-when-empty";
 import { useModalFlow } from "@/hooks/use-modal-flow";
 import { useWorkspaceScopedInstances } from "@/hooks/use-workspace-instances";
-import { POLLING_INTERVALS } from "@/lib/constants";
 import { formatBytes, formatEpisodeCode, relativeDate } from "@/lib/utils";
 import { aggregateMultiInstanceState } from "@/lib/multi-instance-query";
 import { normalizeSonarrHistory } from "@/lib/arr-history";
+import { radarrHistoryQuery, sonarrHistoryQuery } from "@/lib/arr-history-query";
 import { BAR_KIND_COLOR } from "@/lib/arr-poster-status";
 import {
   groupRecentDownloads,
@@ -63,8 +63,8 @@ export function RecentlyDownloadedCard({ slotId }: WidgetComponentProps) {
     settings.radarrInstanceIds,
   );
 
-  // Fan history across each resolved instance. Query keys match the watchers
-  // in use-notification-watchers.tsx so we share the same cached page instead
+  // Fan history across each resolved instance. Shares the cached page with the
+  // watchers in use-notification-watchers.tsx (lib/arr-history-query.ts) instead
   // of issuing a second request per instance.
   //
   // 50 raw records covering every event type (grab, import, rename, delete) is
@@ -73,26 +73,18 @@ export function RecentlyDownloadedCard({ slotId }: WidgetComponentProps) {
   // to one tile. That's the #307 trade-off working as intended — you did
   // download fewer distinct things. Don't "fix" it by raising the page size
   // here: this response embeds a full series/movie object per record and is
-  // polled every 30s, so a bigger page is a real recurring cost for every user,
-  // paid to fill one widget. Narrowing to import events only would be the
-  // cheaper lever, but the key is shared — useTorrentPosterMap backfills poster
-  // lookups from grab events on it too.
+  // read again after every grab and import, so a bigger page is a real recurring
+  // cost for every user, paid to fill one widget. Narrowing to import events only
+  // would be the cheaper lever, but the key is shared — useTorrentPosterMap
+  // backfills poster lookups from grab events on it too.
   const sonarrQueries = useQueries({
     queries: showSonarr
-      ? sonarrInstances.map((inst) => ({
-          queryKey: ["sonarr", inst.id, "history"] as const,
-          queryFn: () => getSonarrHistory(1, 50, inst.id),
-          refetchInterval: POLLING_INTERVALS.queue,
-        }))
+      ? sonarrInstances.map((inst) => sonarrHistoryQuery(inst.id))
       : [],
   });
   const radarrQueries = useQueries({
     queries: showRadarr
-      ? radarrInstances.map((inst) => ({
-          queryKey: ["radarr", inst.id, "history"] as const,
-          queryFn: () => getRadarrHistory(1, 50, inst.id),
-          refetchInterval: POLLING_INTERVALS.queue,
-        }))
+      ? radarrInstances.map((inst) => radarrHistoryQuery(inst.id))
       : [],
   });
 

@@ -222,6 +222,15 @@ export async function getBazarrMovies(
   return res.data ?? [];
 }
 
+/** How many movies Bazarr manages: one row, read the total. */
+export async function getBazarrMovieCount(instanceId?: string): Promise<number | undefined> {
+  const res = await serviceRequest<BazarrListResponse<BazarrMovie>>("bazarr", "/movies", {
+    params: { start: 0, length: 1 },
+    instanceId,
+  });
+  return res.total;
+}
+
 /** Every series Bazarr manages, with episode counts. */
 export async function getBazarrSeriesList(
   instanceId?: string,

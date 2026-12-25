@@ -1,4 +1,5 @@
 import { AppStack } from "@/components/navigation/app-stack";
+import { screenQueriesLayout } from "@/components/navigation/screen-queries";
 import { useStackScreenOptions } from "@/hooks/use-stack-screen-options";
 import { ALL_TAB_ROUTE_ID_SET, TAB_STACK_ANCHORS } from "@/lib/tab-routes";
 
@@ -21,6 +22,10 @@ import { ALL_TAB_ROUTE_ID_SET, TAB_STACK_ANCHORS } from "@/lib/tab-routes";
  * switches tabs. lib/tab-route-tree.test.ts and
  * lib/tab-route-resolution.test.ts guard the file tree and the resolution.
  *
+ * `screenLayout` stops a screen's polling while another screen or tab hides it.
+ * The root stack does without: only `(tabs)` is ever covered there, and its
+ * screens all live in these stacks.
+ *
  * `unstable_settings` anchors each group's stack on its tab root (keys are
  * the group names without parentheses). Notifications and OS deep links to
  * content details are pinned to the Dashboard stack (DASHBOARD_STACK_PREFIX).
@@ -30,6 +35,10 @@ export const unstable_settings = TAB_STACK_ANCHORS;
 export default function TabStackLayout() {
   const screenOptions = useStackScreenOptions();
   return (
-    <AppStack popToRootNames={ALL_TAB_ROUTE_ID_SET} screenOptions={screenOptions} />
+    <AppStack
+      popToRootNames={ALL_TAB_ROUTE_ID_SET}
+      screenOptions={screenOptions}
+      screenLayout={screenQueriesLayout}
+    />
   );
 }
