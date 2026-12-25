@@ -164,10 +164,12 @@ interface QueueTimingRecord {
  * Short time label for a narrow queue tile: "ETA 1:02:03" for a real download.
  * A held record's `timeleft` counts down to when the *arr hands the release to
  * the client, not to a finished download, so it is no ETA: just "Delayed".
+ * Nothing at zero: the download is done and waits for its import.
  */
 export function queueEtaLabel(record: QueueTimingRecord): string | undefined {
   if (isHeldQueueRecord(record)) return HELD_QUEUE_LABEL;
-  return record.timeleft ? `ETA ${record.timeleft}` : undefined;
+  if (!record.timeleft || timeSpanSeconds(record.timeleft) === 0) return undefined;
+  return `ETA ${record.timeleft}`;
 }
 
 /**

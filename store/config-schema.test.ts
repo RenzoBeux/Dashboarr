@@ -1884,3 +1884,51 @@ describe("validateExportPayload — weekStart", () => {
     expect(() => validateExportPayload({ ...baseValid(), weekStart: "tuesday" })).toThrow(/weekStart/);
   });
 });
+
+describe("validateExportPayload — issueBanners (v66)", () => {
+  it("accepts a full block", () => {
+    const issueBanners = {
+      health: "icon",
+      queue: "off",
+      warningsAsIcon: true,
+      perInstance: { [TEST_INSTANCE_ID]: { health: "banner", warningsAsIcon: false } },
+    };
+    const result = validateExportPayload({ ...baseValid(), issueBanners });
+    expect(result.issueBanners).toEqual(issueBanners);
+  });
+
+  it("falls back to the defaults for unknown modes", () => {
+    const result = validateExportPayload({
+      ...baseValid(),
+      issueBanners: { health: "flashing", queue: 3, warningsAsIcon: "yes" },
+    });
+    expect(result.issueBanners).toEqual({
+      health: "banner",
+      queue: "banner",
+      warningsAsIcon: false,
+    });
+  });
+
+  it("drops per-instance entries with nothing valid in them", () => {
+    const result = validateExportPayload({
+      ...baseValid(),
+      issueBanners: {
+        health: "banner",
+        queue: "banner",
+        warningsAsIcon: false,
+        perInstance: { a: { health: "nope" }, b: "icon", c: { queue: "icon", extra: 1 } },
+      },
+    });
+    expect(result.issueBanners?.perInstance).toEqual({ c: { queue: "icon" } });
+  });
+
+  it("rejects a non-object block", () => {
+    expect(() =>
+      validateExportPayload({ ...baseValid(), issueBanners: "icon" as any }),
+    ).toThrow(/issueBanners/);
+  });
+
+  it("omits issueBanners when absent", () => {
+    expect(validateExportPayload(baseValid()).issueBanners).toBeUndefined();
+  });
+});

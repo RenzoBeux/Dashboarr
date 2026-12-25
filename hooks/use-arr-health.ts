@@ -10,6 +10,7 @@ import { aggregateMultiInstanceState } from "@/lib/multi-instance-query";
 import { POLLING_INTERVALS } from "@/lib/constants";
 import {
   getArrHealth,
+  recheckArrHealth,
   testAllForHealthSource,
   worstSeverity,
   ARR_HEALTH_SERVICE_IDS,
@@ -146,9 +147,10 @@ export function useTestAllForHealth() {
     mutationFn: ({ serviceId, instanceId, source }: TestAllHealthVars) =>
       testAllForHealthSource(serviceId, source, instanceId),
     onSuccess: (_outcome, { serviceId, instanceId }) => {
-      queryClient.invalidateQueries({
-        queryKey: [serviceId, instanceId, "health"],
-      });
+      const refetch = () =>
+        queryClient.invalidateQueries({ queryKey: [serviceId, instanceId, "health"] });
+      // The results show right away; the health list follows after the recheck.
+      recheckArrHealth(serviceId, instanceId).then(refetch, refetch);
     },
   });
 }
@@ -157,15 +159,15 @@ export function useTestAllForHealth() {
 // screen's active instance (like the other per-service hooks) and shares its
 // query key with useArrHealthSections, so the widget and banner reuse one cached
 // /health request per instance rather than each fetching their own.
-export function useArrInstanceHealth(
-  serviceId: ArrHealthServiceId,
-  instanceId?: string,
-) {
-  const { instanceId: id, enabled } = useInstanceTarget(serviceId, instanceId);
+// `serviceId` null: the screen has no health checks (Bindery, Jackett), and
+// nothing is fetched.
+export function useArrInstanceHealth(serviceId: ArrHealthServiceId | null) {
+  // "radarr" is only a placeholder: without a service the query is disabled.
+  const { instanceId: id, enabled } = useInstanceTarget(serviceId ?? "radarr");
   return useQuery({
     queryKey: [serviceId, id, "health"],
-    queryFn: () => getArrHealth(serviceId, id ?? undefined),
+    queryFn: () => getArrHealth(serviceId!, id ?? undefined),
     refetchInterval: POLLING_INTERVALS.serviceHealth,
-    enabled: enabled && !!id,
+    enabled: serviceId != null && enabled && !!id,
   });
 }

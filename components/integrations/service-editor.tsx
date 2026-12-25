@@ -12,7 +12,6 @@ import { Card } from "@/components/ui/card";
 import { TextInput } from "@/components/ui/text-input";
 import { Button } from "@/components/ui/button";
 import { Toggle } from "@/components/ui/toggle";
-import { Select } from "@/components/ui/select";
 import { HeaderListEditor } from "@/components/ui/header-list-editor";
 import { useConfigStore, withConfigWrite, type ServiceConfig } from "@/store/config-store";
 import { useBackendStore } from "@/store/backend-store";
@@ -89,6 +88,13 @@ import {
 } from "@/components/settings/service-kind-shared";
 import { AddToDashboardsSheet } from "@/components/dashboard/add-to-dashboards-sheet";
 import { BazarrLinksCard } from "@/components/settings/bazarr-links-card";
+import { InstanceIssueBannersCard } from "@/components/settings/instance-issue-banners-card";
+import {
+  BOOL_OVERRIDE_OPTIONS,
+  DefaultSegments,
+  fromBoolOverride,
+  toBoolOverride,
+} from "@/components/settings/default-segments";
 
 const RPC_PATH_INVALID_MESSAGE =
   "XML-RPC path must be a path like /xmlrpc, not a full URL, with no spaces or query string.";
@@ -1156,6 +1162,7 @@ export function ServiceEditor({
       <BazarrLinksCard serviceId={serviceId} instanceId={instanceId} />
 
       <InstanceNotificationsCard serviceId={serviceId} instanceId={instanceId} />
+      <InstanceIssueBannersCard serviceId={serviceId} instanceId={instanceId} />
 
       <WebhookInstanceIdCard serviceId={serviceId} instanceId={instanceId} />
 
@@ -1283,7 +1290,7 @@ export function ServiceEditor({
 }
 
 // Per-instance notification overrides. For each notification category that
-// applies to this kind (see CATEGORIES_FOR_KIND), a 3-option Select decides
+// applies to this kind (see CATEGORIES_FOR_KIND), Default | On | Off decides
 // whether to defer to the global toggle or force on/off for this specific
 // instance. Stored under notificationSettings.perInstance[instanceId].
 function InstanceNotificationsCard({
@@ -1313,30 +1320,16 @@ function InstanceNotificationsCard({
         </Text>
       ) : null}
       {categories.map((cat) => {
-        const override = overrideMap?.[cat];
-        const value: "inherit" | "on" | "off" =
-          override === undefined ? "inherit" : override ? "on" : "off";
-        const globalOn = notif[cat];
         return (
-          <Select
+          <DefaultSegments
             key={cat}
             label={CATEGORY_LABELS[cat]}
-            value={value}
+            defaultLabel={notif[cat] ? "On" : "Off"}
+            value={toBoolOverride(overrideMap?.[cat])}
             disabled={masterOff}
-            options={[
-              {
-                value: "inherit",
-                label: `Use default (${globalOn ? "On" : "Off"})`,
-              },
-              { value: "on", label: "Always notify" },
-              { value: "off", label: "Never notify" },
-            ]}
+            options={BOOL_OVERRIDE_OPTIONS}
             onChange={(next) =>
-              setOverride(
-                instanceId,
-                cat satisfies NotifCategory,
-                next === "inherit" ? "inherit" : next === "on",
-              )
+              setOverride(instanceId, cat satisfies NotifCategory, fromBoolOverride(next))
             }
           />
         );
