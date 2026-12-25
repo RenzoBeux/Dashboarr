@@ -38,6 +38,8 @@ interface MediaSearchResultCardProps {
   /** Unused when `alreadyAdded` — library rows have nothing to add. */
   onQuickAdd?: () => void;
   onAdvanced?: () => void;
+  /** When set, tapping a not-yet-added card calls this. */
+  onSelect?: () => void;
   onOpenExisting: () => void;
 }
 
@@ -59,6 +61,7 @@ export function MediaSearchResultCard({
   addPending = false,
   onQuickAdd,
   onAdvanced,
+  onSelect,
   onOpenExisting,
 }: MediaSearchResultCardProps) {
   const { src: posterUrl, onError: onPosterError } = useServiceImage(
@@ -69,7 +72,7 @@ export function MediaSearchResultCard({
   return (
     <Card
       className="flex-row gap-3"
-      onPress={alreadyAdded ? onOpenExisting : undefined}
+      onPress={alreadyAdded ? onOpenExisting : onSelect}
     >
       {posterUrl ? (
         <Image
