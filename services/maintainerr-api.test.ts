@@ -29,9 +29,12 @@ import {
   getVersion,
   maintainerrActionDate,
   maintainerrActionLabel,
+  maintainerrActionVerb,
+  maintainerrCanRunAction,
   maintainerrHealthTone,
   maintainerrMediaTitle,
   parseVersionStatus,
+  runCollectionAction,
   summarizeCollections,
 } from "@/services/maintainerr-api";
 import type { MaintainerrCollection, MaintainerrVersion } from "@/lib/types";
@@ -307,6 +310,60 @@ describe("maintainerrActionDate", () => {
 
   it("is null for an unparseable addDate", () => {
     expect(maintainerrActionDate("not a date", 0, 90)).toBeNull();
+  });
+});
+
+describe("runCollectionAction", () => {
+  it("posts a numeric collectionId and the mediaId string to the handle route with a long timeout", async () => {
+    mockRequest.mockResolvedValue("");
+    await runCollectionAction(3, "22793", "inst-1");
+    const [service, path, opts] = mockRequest.mock.calls[0];
+    expect(service).toBe("maintainerr");
+    expect(path).toBe("/api/collections/media/handle");
+    expect(opts.method).toBe("POST");
+    expect(opts.instanceId).toBe("inst-1");
+    expect(opts.timeout).toBe(120_000);
+    const body = JSON.parse(opts.body);
+    expect(body.collectionId).toBe(3);
+    expect(typeof body.collectionId).toBe("number");
+    expect(body.mediaId).toBe("22793");
+  });
+});
+
+describe("maintainerrCanRunAction", () => {
+  it("is false for DO_NOTHING and true for every other action", () => {
+    expect(maintainerrCanRunAction(4)).toBe(false);
+    expect(maintainerrCanRunAction(0)).toBe(true);
+    expect(maintainerrCanRunAction(3)).toBe(true);
+    expect(maintainerrCanRunAction(7)).toBe(true);
+  });
+});
+
+describe("maintainerrActionVerb", () => {
+  it("says Delete (danger) for DELETE and DELETE_SHOW_IF_EMPTY", () => {
+    for (const a of [0, 5]) {
+      expect(maintainerrActionVerb(a)).toEqual({ verb: "Delete", destructive: true, icon: "delete" });
+    }
+  });
+
+  it("says Unmonitor and delete (danger) for the unmonitor+delete actions", () => {
+    for (const a of [1, 2]) {
+      expect(maintainerrActionVerb(a)).toEqual({ verb: "Unmonitor and delete", destructive: true, icon: "delete" });
+    }
+  });
+
+  it("says Unmonitor (not danger) for UNMONITOR and UNMONITOR_SHOW_IF_EMPTY", () => {
+    for (const a of [3, 6]) {
+      expect(maintainerrActionVerb(a)).toEqual({ verb: "Unmonitor", destructive: false, icon: "unmonitor" });
+    }
+  });
+
+  it("says Change quality profile (not danger) for the immediate action", () => {
+    expect(maintainerrActionVerb(7)).toEqual({ verb: "Change quality profile", destructive: false, icon: "quality" });
+  });
+
+  it("falls back to a neutral verb for an unknown action", () => {
+    expect(maintainerrActionVerb(99)).toEqual({ verb: "Handle", destructive: false, icon: "unmonitor" });
   });
 });
 

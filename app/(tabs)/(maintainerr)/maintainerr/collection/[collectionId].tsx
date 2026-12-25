@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Pressable, Text, View } from "react-native";
-import { ShieldCheck } from "lucide-react-native";
+import { EyeOff, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
 import { BackHeader } from "@/components/common/back-header";
 import { ConfirmModal } from "@/components/common/confirm-modal";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -18,11 +19,24 @@ import {
   useExcludeMaintainerrMedia,
   useMaintainerrCollectionMedia,
   useMaintainerrCollections,
+  useRunMaintainerrAction,
 } from "@/hooks/use-maintainerr";
 import { lightHaptic, mediumHaptic } from "@/lib/haptics";
 import { formatBytes, relativeDate } from "@/lib/utils";
-import { maintainerrActionDate, maintainerrMediaTitle } from "@/services/maintainerr-api";
+import {
+  maintainerrActionDate,
+  maintainerrActionVerb,
+  maintainerrCanRunAction,
+  maintainerrMediaTitle,
+} from "@/services/maintainerr-api";
 import type { MaintainerrCollection, MaintainerrCollectionMedia } from "@/lib/types";
+
+// Row glyphs for the per-item "run action" button, mirroring the overview's mapping.
+const RUN_ICON: Record<"delete" | "unmonitor" | "quality", LucideIcon> = {
+  delete: Trash2,
+  unmonitor: EyeOff,
+  quality: SlidersHorizontal,
+};
 
 export default function MaintainerrCollectionScreen() {
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
@@ -55,22 +69,35 @@ export default function MaintainerrCollectionScreen() {
   }, [lastPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   // Target and visibility are separate so the modal's message doesn't flash to
-  // the fallback while it fades out after confirm/cancel.
-  const [confirmTarget, setConfirmTarget] = useState<MaintainerrCollectionMedia | null>(null);
-  const [confirmVisible, setConfirmVisible] = useState(false);
+  // the fallback while it fades out after confirm/cancel. Kept separate per
+  // action so the two modals never chain or clobber each other's state.
+  const [excludeTarget, setExcludeTarget] = useState<MaintainerrCollectionMedia | null>(null);
+  const [excludeVisible, setExcludeVisible] = useState(false);
+  const [runTarget, setRunTarget] = useState<MaintainerrCollectionMedia | null>(null);
+  const [runVisible, setRunVisible] = useState(false);
   const exclude = useExcludeMaintainerrMedia();
-  // Tracked per item rather than read off `exclude.variables`, which only holds
-  // the latest call: a second Exclude would clear the first row's spinner.
+  const run = useRunMaintainerrAction();
+  // One per-row pending set shared by both buttons: a row in flight disables
+  // both actions until it resolves. Tracked per item rather than read off the
+  // mutations' variables, which only hold the latest call.
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
 
+  const markPending = (mediaServerId: string) => setPending((prev) => new Set(prev).add(mediaServerId));
+  const unmarkPending = (mediaServerId: string) =>
+    setPending((prev) => {
+      const next = new Set(prev);
+      next.delete(mediaServerId);
+      return next;
+    });
+
   const confirmExclude = async () => {
-    const target = confirmTarget;
-    setConfirmVisible(false);
+    const target = excludeTarget;
+    setExcludeVisible(false);
     if (!target) return;
     mediumHaptic();
     const title = mediaTitle(target);
     const mediaServerId = target.mediaServerId;
-    setPending((prev) => new Set(prev).add(mediaServerId));
+    markPending(mediaServerId);
     // mutateAsync, not mutate's per-call callbacks: those fire only for the
     // latest call, so overlapping excludes would drop the earlier toast.
     try {
@@ -79,11 +106,26 @@ export default function MaintainerrCollectionScreen() {
     } catch (err) {
       toastError(`Couldn't exclude ${title}`, err);
     } finally {
-      setPending((prev) => {
-        const next = new Set(prev);
-        next.delete(mediaServerId);
-        return next;
-      });
+      unmarkPending(mediaServerId);
+    }
+  };
+
+  const confirmRun = async () => {
+    const target = runTarget;
+    setRunVisible(false);
+    if (!target || !collection) return;
+    mediumHaptic();
+    const title = mediaTitle(target);
+    const mediaServerId = target.mediaServerId;
+    const { verb } = maintainerrActionVerb(collection.arrAction);
+    markPending(mediaServerId);
+    try {
+      await run.mutateAsync({ collectionId: id, mediaServerId });
+      toast(`${title} — ${verb.toLowerCase()} complete`);
+    } catch (err) {
+      toastError(`Couldn't ${verb.toLowerCase()} ${title}`, err);
+    } finally {
+      unmarkPending(mediaServerId);
     }
   };
 
@@ -119,8 +161,12 @@ export default function MaintainerrCollectionScreen() {
                 collection={collection}
                 busy={pending.has(item.mediaServerId)}
                 onExclude={() => {
-                  setConfirmTarget(item);
-                  setConfirmVisible(true);
+                  setExcludeTarget(item);
+                  setExcludeVisible(true);
+                }}
+                onRun={() => {
+                  setRunTarget(item);
+                  setRunVisible(true);
                 }}
               />
             ))}
@@ -146,15 +192,36 @@ export default function MaintainerrCollectionScreen() {
       </Card>
 
       <ConfirmModal
-        visible={confirmVisible}
+        visible={excludeVisible}
         title="Exclude from collection"
-        message={`Keep ${confirmTarget ? mediaTitle(confirmTarget) : "this item"} out of ${
+        message={`Keep ${excludeTarget ? mediaTitle(excludeTarget) : "this item"} out of ${
           collection?.title ?? "this collection"
         }? Maintainerr removes it now and the collection's rules skip it from then on.`}
         icon={ShieldCheck}
         confirmLabel="Exclude"
         onConfirm={confirmExclude}
-        onCancel={() => setConfirmVisible(false)}
+        onCancel={() => setExcludeVisible(false)}
+      />
+
+      <ConfirmModal
+        visible={runVisible}
+        title={
+          collection
+            ? `Run: ${maintainerrActionVerb(collection.arrAction).verb}`
+            : "Run action"
+        }
+        message={`${
+          runTarget ? mediaTitle(runTarget) : "This item"
+        } — ${
+          collection ? maintainerrActionVerb(collection.arrAction).verb.toLowerCase() : "run"
+        } now, ignoring the collection's schedule? Maintainerr runs the collection's action immediately.`}
+        icon={collection ? RUN_ICON[maintainerrActionVerb(collection.arrAction).icon] : undefined}
+        tone={
+          collection && maintainerrActionVerb(collection.arrAction).destructive ? "danger" : "default"
+        }
+        confirmLabel="Run Now"
+        onConfirm={confirmRun}
+        onCancel={() => setRunVisible(false)}
       />
     </ScreenWrapper>
   );
@@ -171,11 +238,13 @@ function MediaRow({
   collection,
   busy,
   onExclude,
+  onRun,
 }: {
   item: MaintainerrCollectionMedia;
   collection: MaintainerrCollection | undefined;
   busy: boolean;
   onExclude: () => void;
+  onRun: () => void;
 }) {
   // When the worker acts on this item; what it does is already on the
   // collection row, so the date alone is shown ("Scheduled", the Overview's word).
@@ -201,6 +270,23 @@ function MediaRow({
           </Text>
         ) : null}
       </View>
+      {collection ? (
+        maintainerrCanRunAction(collection.arrAction) ? (
+          <Pressable
+            onPress={onRun}
+            disabled={busy}
+            hitSlop={6}
+            className="flex-row items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 active:opacity-70"
+          >
+            {busy ? (
+              <Spinner size={14} />
+            ) : (
+              <Icon icon={RUN_ICON[maintainerrActionVerb(collection.arrAction).icon]} size={14} color="#a1a1aa" />
+            )}
+            <Text className="text-zinc-200 text-xs font-medium">Run</Text>
+          </Pressable>
+        ) : null
+      ) : null}
       <Pressable
         onPress={onExclude}
         disabled={busy}
