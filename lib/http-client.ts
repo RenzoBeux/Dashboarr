@@ -1250,6 +1250,17 @@ type ProbeOutcome =
   | { kind: "unreachable"; message: string };
 
 /**
+ * A 2xx answer means ok, unless it is an auth proxy's login page (#239).
+ * `readBody` is for services that label their own answers text/html.
+ */
+async function okUnlessLoginPage(res: Response, readBody = false): Promise<ProbeOutcome> {
+  const body = readBody ? await res.text() : null;
+  return looksLikeHtml(res.headers.get("content-type"), body, readBody)
+    ? { kind: "unreachable", message: AUTH_PROXY_MESSAGE }
+    : { kind: "ok" };
+}
+
+/**
  * Turn a 401 into an auth_failed outcome that names the real problem instead of
  * always blaming the password (#352). A Digest challenge we can compute has
  * already been answered and retried by fetchWithDigestRetry before this runs,
@@ -1780,7 +1791,7 @@ async function runConnectionProbe(
         return { kind: "auth_failed", message: "Invalid Plex token" };
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) return await okUnlessLoginPage(res);
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 
@@ -1808,7 +1819,7 @@ async function runConnectionProbe(
       }
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) return await okUnlessLoginPage(res);
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 
@@ -1965,7 +1976,7 @@ async function runConnectionProbe(
         return { kind: "auth_failed", message: "Invalid API key" };
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) return await okUnlessLoginPage(res);
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 
@@ -1987,7 +1998,7 @@ async function runConnectionProbe(
         };
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) return await okUnlessLoginPage(res);
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 
@@ -2686,7 +2697,7 @@ async function runConnectionProbe(
       }
       if (res.status >= 500)
         return { kind: "unreachable", message: `Server error ${res.status}` };
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) return await okUnlessLoginPage(res, true);
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 

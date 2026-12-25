@@ -18,6 +18,7 @@ import { useBackendStore } from "@/store/backend-store";
 import type { ServiceId } from "@/lib/constants";
 import { useEnabledInstances } from "@/hooks/use-instance-target";
 import { sendLocalNotification } from "@/lib/notifications";
+import { offlineAlert, type OfflineInstance } from "@/lib/offline-alert";
 import { shouldNotifyForInstance } from "@/lib/notification-categories";
 import {
   diffGrabRecords,
@@ -593,9 +594,9 @@ function SonarrHistoryWatcher({
 }
 
 // --- Service health: any instance online → offline ---
-// Per-instance: fire one notification per (kind, instance) that goes offline.
-// The instance name lands in the body so multi-instance setups can tell
-// "Radarr (4K) is offline" from "Radarr (1080p) is offline".
+// Tracked per instance; those that go offline in the same round share one
+// notification (lib/offline-alert.ts). It uses instance names, so "Radarr (4K)"
+// and "Radarr (1080p)" can be told apart.
 //
 // Receives the full settings object (not a pre-resolved boolean) so it can
 // consult per-instance "serviceOffline" overrides — different instances of
@@ -624,6 +625,7 @@ function ServiceHealthWatcher({
     const prev = prevHealth.current;
     const store = useConfigStore.getState();
     const currentMap = new Map<string, boolean>();
+    const wentOffline: OfflineInstance[] = [];
     for (const kind of health) {
       for (const inst of kind.instances) {
         const key = `${kind.id}:${inst.instanceId}`;
@@ -640,10 +642,12 @@ function ServiceHealthWatcher({
         // that dies while the VPN is off never alerts once the VPN is back,
         // because the recorded "offline" hides the online→offline transition.
         // Every block counts, not only the VPN one: a private tunnel address
-        // trips the LAN guard right after a reconnect too.
+        // trips the LAN guard right after a reconnect too. A failure not yet
+        // confirmed (lib/health-confirm.ts) waits the same way.
         const suppressed =
           !inst.online &&
-          (!url ||
+          (inst.unconfirmed ||
+            !url ||
             urlBlock(url, store.getInstance(kindId, inst.instanceId)) !== null);
         if (suppressed) {
           const last = prev?.get(key);
@@ -658,20 +662,18 @@ function ServiceHealthWatcher({
             inst.online === false &&
             shouldNotifyForInstance("serviceOffline", inst.instanceId, settings)
           ) {
-            sendLocalNotification({
-              title: "Service offline",
-              body: `${inst.instanceName} is unreachable`,
-              data: {
-                type: "health",
-                serviceId: kind.id,
-                instanceId: inst.instanceId,
-              },
+            wentOffline.push({
+              serviceId: kind.id,
+              instanceId: inst.instanceId,
+              instanceName: inst.instanceName,
             });
           }
         }
       }
     }
     prevHealth.current = currentMap;
+    const alert = offlineAlert(wentOffline);
+    if (alert) sendLocalNotification(alert);
   }, [health, gate.backendActive, gate.hydrated, gate.enabled, settings]);
 
   return null;

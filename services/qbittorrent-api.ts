@@ -6,6 +6,13 @@ import { getDemoResponse } from "@/lib/demo-data";
 import { QB_ADD_REFUSED_MESSAGE } from "@/lib/download-client-error";
 import { registerSessionReset } from "@/lib/session-registry";
 import { createCookieSessionCache, NATIVE_JAR_SENTINEL } from "@/lib/cookie-session-cache";
+import {
+  advanceLifetimeBase,
+  makeLifetimeBase,
+  needsFullAnswer,
+  type LifetimeBase,
+} from "@/lib/qbit-lifetime-totals";
+import { deleteKey, getJSON, setJSON } from "@/store/storage";
 import type {
   QBTransferInfo,
   QBServerState,
@@ -20,6 +27,30 @@ import type {
 const cookies = createCookieSessionCache();
 // A restore may reuse this id with other settings.
 registerSessionReset(cookies.clearIfUsed);
+
+// fetch has no time limit of its own, so a request a busy qBittorrent never
+// finishes would hold its connection, and the poll behind it, forever.
+// Reads only: a delete or an upload may rightly take long, and aborting it
+// wouldn't undo it.
+const READ_TIMEOUT_MS = 30_000;
+// Logins and the health check.
+const PROBE_TIMEOUT_MS = 15_000;
+
+/** `read` takes what it needs from the answer, body included, within the limit. */
+async function fetchWithin<T>(
+  ms: number,
+  url: string,
+  init: RequestInit,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await read(await fetch(url, { ...init, signal: controller.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 // Resolve which qBittorrent instance to talk to. The hooks layer (step 3) will
 // thread instanceId explicitly; until then, callers default to the active
@@ -56,25 +87,27 @@ export async function qbLogin(instanceId?: string): Promise<boolean> {
   headers.set("Content-Type", "application/x-www-form-urlencoded");
 
   const url = buildUrl(baseUrl, apiBase, "/auth/login");
-  const response = await cookies.login(id, session, url, () =>
-    fetch(url, {
-      method: "POST",
-      headers,
-      body: `username=${encodeURIComponent(secrets.username ?? "")}&password=${encodeURIComponent(secrets.password ?? "")}`,
-    }),
-  );
-
-  if (!response.ok) return false;
-
   // qBittorrent 5.2.0+ replies 204 No Content (empty body) on a successful
   // login — changelog "WEBAPI: Send 204 when WebAPI response contains no
   // data". Older builds reply 200 with body "Ok."; a rejected login replies
   // 200 with "Fails.". Treat 204 as success and only validate the body on a
   // 200 so newer servers stop being misread as auth failures.
-  if (response.status !== 204) {
-    const text = await response.text();
-    if (text.trim() !== "Ok.") return false;
-  }
+  const isLoggedIn = async (response: Response) =>
+    response.ok && (response.status === 204 || (await response.text()).trim() === "Ok.");
+
+  const login = await cookies.login(id, session, url, () =>
+    fetchWithin(
+      PROBE_TIMEOUT_MS,
+      url,
+      {
+        method: "POST",
+        headers,
+        body: `username=${encodeURIComponent(secrets.username ?? "")}&password=${encodeURIComponent(secrets.password ?? "")}`,
+      },
+      async (response) => ({ ok: await isLoggedIn(response), headers: response.headers }),
+    ),
+  );
+  if (!login.ok) return false;
 
   // Try to extract the SID so we can attach it as a Cookie header. If we
   // can't read Set-Cookie (iOS always strips it; Android usually does because
@@ -82,7 +115,7 @@ export async function qbLogin(instanceId?: string): Promise<boolean> {
   // and will auto-attach it on subsequent requests — record a sentinel so
   // ensureAuth() knows we've authenticated.
   if (Platform.OS !== "ios") {
-    const setCookieHeader = response.headers.get("set-cookie");
+    const setCookieHeader = login.headers.get("set-cookie");
     const match = setCookieHeader?.match(/SID=([^;]+)/);
     if (match?.[1]) return cookies.storeCookie(id, session, match[1]);
   }
@@ -152,6 +185,7 @@ async function qbRequest<T>(
   path: string,
   options?: RequestInit,
   instanceId?: string,
+  readTimeout = READ_TIMEOUT_MS,
 ): Promise<T> {
   const id = resolveQbInstanceId(instanceId);
   // Bound before the settings are read, like the login.
@@ -190,27 +224,35 @@ async function qbRequest<T>(
     applyCookie(headers, await cookies.cookieForRequest(id, session));
   }
 
-  const response = await fetch(buildUrl(baseUrl, apiBase, path), {
-    ...options,
-    headers,
-    ...(apiKey ? { credentials: "omit" } : {}),
-  });
+  const send = () => {
+    const url = buildUrl(baseUrl, apiBase, path);
+    const init: RequestInit = {
+      ...options,
+      headers,
+      ...(apiKey ? { credentials: "omit" } : {}),
+    };
+    const read = async (response: Response) => ({
+      status: response.status,
+      ok: response.ok,
+      body: response.ok ? await parseQbResponse<T>(response) : undefined,
+    });
+    return (options?.method ?? "GET") === "GET"
+      ? fetchWithin(readTimeout, url, init, read)
+      : fetch(url, init).then(read);
+  };
+
+  let answer = await send();
 
   // Re-authenticate if session expired
-  if (!apiKey && response.status === 403) {
+  if (!apiKey && answer.status === 403) {
     await cookies.dropCookie(id, session);
     await ensureAuth(id);
     applyCookie(headers, await cookies.cookieForRequest(id, session));
-    const retry = await fetch(buildUrl(baseUrl, apiBase, path), {
-      ...options,
-      headers,
-    });
-    if (!retry.ok) throw new QbHttpError(retry.status);
-    return parseQbResponse<T>(retry);
+    answer = await send();
   }
 
-  if (!response.ok) throw new QbHttpError(response.status);
-  return parseQbResponse<T>(response);
+  if (!answer.ok) throw new QbHttpError(answer.status);
+  return answer.body as T;
 }
 
 /**
@@ -221,6 +263,7 @@ async function qbRequest<T>(
  */
 export async function qbClearSession(instanceId?: string): Promise<void> {
   if (instanceId) {
+    forgetLifetime(instanceId);
     await cookies.clear(instanceId);
     return;
   }
@@ -231,6 +274,7 @@ export async function qbClearSession(instanceId?: string): Promise<void> {
   // store (e.g. after a deletion that didn't clean up).
   ids.push(...cookies.ids());
   for (const id of new Set(ids)) {
+    forgetLifetime(id);
     await cookies.clear(id);
   }
 }
@@ -251,7 +295,7 @@ export async function qbHealthCheck(
   instanceId: string,
 ): Promise<"ok" | "auth_failed" | "offline"> {
   try {
-    const version = await qbRequest<string>("/app/version", undefined, instanceId);
+    const version = await qbRequest<string>("/app/version", undefined, instanceId, PROBE_TIMEOUT_MS);
     if (typeof version === "string" && version.length > 0) return "ok";
     return "offline";
   } catch (err) {
@@ -271,21 +315,111 @@ export function getTransferInfo(instanceId?: string): Promise<QBTransferInfo> {
   return qbRequest<QBTransferInfo>("/transfer/info", undefined, instanceId);
 }
 
-// Fetches qBittorrent's server-wide state via /sync/maindata. Unlike
-// /transfer/info this exposes lifetime totals (alltime_dl, alltime_ul), used
-// by the Speed Stats widget so totals survive a qBit restart (#104). The
-// /sync/maindata response also carries torrents/categories — we discard them
-// here. `rid=0` always asks for a full snapshot; we don't track rid because
-// every call is independent.
+// --- Lifetime totals (see lib/qbit-lifetime-totals.ts) ---
+
+const FULL_ANSWER_TIMEOUT_MS = 60_000;
+// After a failed attempt: the request is heavy, and a qBittorrent that just
+// failed it is likely struggling.
+const FULL_ANSWER_RETRY_MS = 10 * 60 * 1000;
+
+// Often enough to notice a restart that happened while the app was closed.
+const LIFETIME_SAVE_MS = 60_000;
+
+interface Lifetime {
+  base: LifetimeBase | null;
+  // When `base` was last stored.
+  savedAt: number;
+  // When the full answer in flight, or the last failed one, was asked for.
+  askedAt: number;
+  // Number of the newest request that `base` takes into account.
+  request: number;
+}
+
+const lifetimeKey = (id: string) => `qbittorrent.lifetime.${id}`;
+const lifetimes = new Map<string, Lifetime>();
+let requests = 0;
+
+function lifetimeOf(id: string): Lifetime {
+  let lifetime = lifetimes.get(id);
+  if (!lifetime) {
+    const base = getJSON<LifetimeBase>(lifetimeKey(id)) ?? null;
+    lifetime = { base, savedAt: 0, askedAt: 0, request: 0 };
+    lifetimes.set(id, lifetime);
+  }
+  return lifetime;
+}
+
+function forgetLifetime(id: string): void {
+  lifetimes.delete(id);
+  deleteKey(lifetimeKey(id));
+}
+// The id may now stand for another server.
+registerSessionReset(forgetLifetime);
+
+async function fetchLifetimeBase(id: string, lifetime: Lifetime): Promise<void> {
+  lifetime.askedAt = Date.now();
+  try {
+    const { server_state: state } = await qbRequest<{
+      server_state: { [K in keyof QBServerState]: NonNullable<QBServerState[K]> };
+    }>("/sync/maindata?rid=0", undefined, id, FULL_ANSWER_TIMEOUT_MS);
+    // Forgotten meanwhile: the answer may be from the previous server.
+    if (lifetimes.get(id) !== lifetime) return;
+    const now = Date.now();
+    const base = makeLifetimeBase(state, now);
+    Object.assign(lifetime, { base, savedAt: now, askedAt: 0, request: ++requests });
+    setJSON(lifetimeKey(id), base);
+  } catch {
+    // Speeds keep working without it; tried again after FULL_ANSWER_RETRY_MS.
+  }
+}
+
+/**
+ * Speeds and session counters, plus the lifetime totals when `withLifetime`.
+ * Those are null until the first full answer is in, which is fetched in the
+ * background so the speeds never wait for it.
+ */
 export async function getServerState(
   instanceId?: string,
+  withLifetime = true,
 ): Promise<QBServerState> {
-  const data = await qbRequest<{ server_state: QBServerState }>(
-    "/sync/maindata?rid=0",
-    undefined,
-    instanceId,
-  );
-  return data.server_state;
+  const id = resolveQbInstanceId(instanceId);
+  // Demo data is instant, and must not leave a stored base behind.
+  if (useConfigStore.getState().demoMode) {
+    return (await qbRequest<{ server_state: QBServerState }>("/sync/maindata", undefined, id))
+      .server_state;
+  }
+  const request = ++requests;
+  const info = await getTransferInfo(id);
+  // An auth proxy's login page arrives as a string (#239).
+  if (typeof info?.dl_info_data !== "number") {
+    throw new Error("Unexpected answer from qBittorrent");
+  }
+  const state: QBServerState = { ...info, alltime_dl: null, alltime_ul: null };
+  if (!withLifetime) return state;
+
+  const lifetime = lifetimeOf(id);
+  const now = Date.now();
+  // An answer overtaken by a newer one has lower counters, which would look
+  // like a restart.
+  if (lifetime.base && request > lifetime.request) {
+    lifetime.base = advanceLifetimeBase(lifetime.base, info);
+    lifetime.request = request;
+    if (Math.abs(now - lifetime.savedAt) > LIFETIME_SAVE_MS) {
+      lifetime.savedAt = now;
+      setJSON(lifetimeKey(id), lifetime.base);
+    }
+  }
+  if (lifetime.base) {
+    state.alltime_dl = lifetime.base.dl + info.dl_info_data;
+    state.alltime_ul = lifetime.base.ul + info.up_info_data;
+  }
+  if (
+    needsFullAnswer(lifetime.base, now) &&
+    Math.abs(now - lifetime.askedAt) > FULL_ANSWER_RETRY_MS
+  ) {
+    void fetchLifetimeBase(id, lifetime);
+  }
+  return state;
 }
 
 // --- Torrents ---

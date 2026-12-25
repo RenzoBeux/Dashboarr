@@ -11,21 +11,12 @@ export interface QBTransferInfo {
   connection_status: "connected" | "firewalled" | "disconnected";
 }
 
-// Subset of qBittorrent's /sync/maindata `server_state` we care about. Unlike
-// /transfer/info — which only exposes per-session counters (`*_info_data`)
-// that reset on every qBit restart — server_state also carries lifetime
-// totals (`alltime_dl`, `alltime_ul`). The Speed Stats widget uses the
-// lifetime values so the dashboard "X GB total" persists across restarts;
-// see #104. The endpoint returns many more fields (free disk, ratio, etc.)
-// that we omit until something else needs them.
-export interface QBServerState {
-  alltime_dl: number;
-  alltime_ul: number;
-  dl_info_speed: number;
-  dl_info_data: number;
-  up_info_speed: number;
-  up_info_data: number;
-  connection_status: "connected" | "firewalled" | "disconnected";
+// What the Speed Stats widget shows for a qBittorrent: /transfer/info plus the
+// lifetime totals, which persist across qBit restarts (#104). Those are null
+// until known; see lib/qbit-lifetime-totals.ts for where they come from.
+export interface QBServerState extends QBTransferInfo {
+  alltime_dl: number | null;
+  alltime_ul: number | null;
 }
 
 // qBittorrent 5.0 renamed `pausedUP`/`pausedDL` to `stoppedUP`/`stoppedDL`.
@@ -3917,6 +3908,10 @@ export interface ServiceInstanceHealthStatus {
   // Surfaced verbatim in places like the instance row subtitle so the user
   // can tell whether it's a wrong API key vs. a TLS handshake failure.
   message?: string;
+  // The latest check failed, but not often enough in a row to call the server
+  // offline (lib/health-confirm.ts). `status` is the last good verdict, or
+  // "offline" when there is none. Never alert on it.
+  unconfirmed?: boolean;
 }
 
 // Aggregated health for a service kind. The top-level `online`/`status`/
