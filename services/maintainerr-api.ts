@@ -311,35 +311,41 @@ export function maintainerrActionLabel(
   }
 }
 
-/**
- * Whether a collection's configured action can be run by hand. DO_NOTHING
- * (4) never acts, so it has no hand-run verb — the per-item button hides.
- */
+// The actions with a hand-run verb below. DO_NOTHING (4) never acts, and an
+// action this app doesn't know yet is left out too: it can't say what it does,
+// and it could delete.
+const RUNNABLE_ACTIONS: ReadonlySet<number> = new Set([0, 1, 2, 3, 5, 6, 7]);
+
+/** Whether a collection's configured action can be run by hand on one item. */
 export function maintainerrCanRunAction(arrAction: number): boolean {
-  return arrAction !== MAINTAINERR_DO_NOTHING;
+  return RUNNABLE_ACTIONS.has(arrAction);
 }
 
 export interface MaintainerrActionVerb {
   /** Verb used in the confirm dialog and the toast ("Delete", "Unmonitor", ...). */
   verb: string;
-  /** True when the action removes or unmonitors media (danger tone). */
+  /** True when the action deletes files (danger tone). */
   destructive: boolean;
-  /** Icon id matching MaintainerrActionIcon ("delete" | "unmonitor" | "quality"). */
-  icon: "delete" | "unmonitor" | "quality";
+  icon: Exclude<MaintainerrActionIcon, "none">;
 }
 
 /**
  * Wording, danger flag and icon for the per-item "run action now" button.
  * Delete and unmonitor-and-delete are destructive (danger confirm); unmonitor
- * and the immediate quality-profile change are not.
+ * and the immediate quality-profile change are not. `type` is the collection's
+ * media type: Maintainerr runs UNMONITOR_DELETE_EXISTING (2) on a movie
+ * collection as a plain Delete (effectiveArrAction in its contracts), since
+ * Radarr has nothing else to unmonitor.
  */
-export function maintainerrActionVerb(arrAction: number): MaintainerrActionVerb {
+export function maintainerrActionVerb(arrAction: number, type?: string): MaintainerrActionVerb {
   switch (arrAction) {
     case 0: // DELETE
     case 5: // DELETE_SHOW_IF_EMPTY
       return { verb: "Delete", destructive: true, icon: "delete" };
-    case 1: // UNMONITOR_DELETE_ALL
     case 2: // UNMONITOR_DELETE_EXISTING
+      if (type === "movie") return { verb: "Delete", destructive: true, icon: "delete" };
+      return { verb: "Unmonitor and delete", destructive: true, icon: "delete" };
+    case 1: // UNMONITOR_DELETE_ALL
       return { verb: "Unmonitor and delete", destructive: true, icon: "delete" };
     case 3: // UNMONITOR
     case 6: // UNMONITOR_SHOW_IF_EMPTY
@@ -347,7 +353,8 @@ export function maintainerrActionVerb(arrAction: number): MaintainerrActionVerb 
     case 7: // CHANGE_QUALITY_PROFILE
       return { verb: "Change quality profile", destructive: false, icon: "quality" };
     default:
-      return { verb: "Handle", destructive: false, icon: "unmonitor" };
+      // Not offered (maintainerrCanRunAction), but assume the worst if it ever is.
+      return { verb: "Run the action", destructive: true, icon: "delete" };
   }
 }
 

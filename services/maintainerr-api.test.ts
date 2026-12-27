@@ -331,11 +331,14 @@ describe("runCollectionAction", () => {
 });
 
 describe("maintainerrCanRunAction", () => {
-  it("is false for DO_NOTHING and true for every other action", () => {
+  it("is true for every action with a hand-run verb", () => {
+    for (const a of [0, 1, 2, 3, 5, 6, 7]) expect(maintainerrCanRunAction(a)).toBe(true);
+  });
+
+  it("is false for DO_NOTHING and for an action the app doesn't know", () => {
     expect(maintainerrCanRunAction(4)).toBe(false);
-    expect(maintainerrCanRunAction(0)).toBe(true);
-    expect(maintainerrCanRunAction(3)).toBe(true);
-    expect(maintainerrCanRunAction(7)).toBe(true);
+    expect(maintainerrCanRunAction(8)).toBe(false);
+    expect(maintainerrCanRunAction(-1)).toBe(false);
   });
 });
 
@@ -348,8 +351,13 @@ describe("maintainerrActionVerb", () => {
 
   it("says Unmonitor and delete (danger) for the unmonitor+delete actions", () => {
     for (const a of [1, 2]) {
-      expect(maintainerrActionVerb(a)).toEqual({ verb: "Unmonitor and delete", destructive: true, icon: "delete" });
+      expect(maintainerrActionVerb(a, "show")).toEqual({ verb: "Unmonitor and delete", destructive: true, icon: "delete" });
     }
+    expect(maintainerrActionVerb(1, "movie")).toEqual({ verb: "Unmonitor and delete", destructive: true, icon: "delete" });
+  });
+
+  it("says Delete for UNMONITOR_DELETE_EXISTING on a movie collection, which Maintainerr runs as a delete", () => {
+    expect(maintainerrActionVerb(2, "movie")).toEqual({ verb: "Delete", destructive: true, icon: "delete" });
   });
 
   it("says Unmonitor (not danger) for UNMONITOR and UNMONITOR_SHOW_IF_EMPTY", () => {
@@ -362,8 +370,8 @@ describe("maintainerrActionVerb", () => {
     expect(maintainerrActionVerb(7)).toEqual({ verb: "Change quality profile", destructive: false, icon: "quality" });
   });
 
-  it("falls back to a neutral verb for an unknown action", () => {
-    expect(maintainerrActionVerb(99)).toEqual({ verb: "Handle", destructive: false, icon: "unmonitor" });
+  it("treats an unknown action as destructive", () => {
+    expect(maintainerrActionVerb(99)).toEqual({ verb: "Run the action", destructive: true, icon: "delete" });
   });
 });
 
