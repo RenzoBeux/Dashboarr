@@ -33,6 +33,10 @@ registerSessionReset(cookies.clearIfUsed);
 // Reads only: a delete or an upload may rightly take long, and aborting it
 // wouldn't undo it.
 const READ_TIMEOUT_MS = 30_000;
+// The whole torrent list (and a big torrent's file list): thousands of torrents
+// over a slow remote link can rightly take longer than 30s, and cutting them off
+// would mean the list never loads.
+const LIST_TIMEOUT_MS = 120_000;
 // Logins and the health check.
 const PROBE_TIMEOUT_MS = 15_000;
 
@@ -469,6 +473,7 @@ export function getTorrents(
     `/torrents/info${query ? `?${query}` : ""}`,
     undefined,
     instanceId,
+    LIST_TIMEOUT_MS,
   );
 }
 
@@ -476,7 +481,12 @@ export function getTorrentFiles(
   hash: string,
   instanceId?: string,
 ): Promise<QBTorrentFile[]> {
-  return qbRequest<QBTorrentFile[]>(`/torrents/files?hash=${hash}`, undefined, instanceId);
+  return qbRequest<QBTorrentFile[]>(
+    `/torrents/files?hash=${hash}`,
+    undefined,
+    instanceId,
+    LIST_TIMEOUT_MS,
+  );
 }
 
 export function getTorrentTrackers(
