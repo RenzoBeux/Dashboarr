@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { checkInstanceHealth } from "@/lib/http-client";
+import { checkInstanceHealth, urlBlock } from "@/lib/http-client";
+import { createHealthConfirmer } from "@/lib/health-confirm";
 import { qbHealthCheck } from "@/services/qbittorrent-api";
 import { adguardHealthCheck } from "@/services/adguard-api";
 import { useConfigStore } from "@/store/config-store";
@@ -45,6 +46,12 @@ export interface HealthProbeInputs {
 // which it doesn't reliably do on a dead LAN address on Android. This guarantees
 // the batch settles even then; the off-WiFi LAN guard makes it rarely matter.
 const PROBE_DEADLINE_MS = 18000;
+
+// While a failure waits to be confirmed, check again sooner than the usual
+// interval, so a server that is really down still shows within a minute.
+const CONFIRM_INTERVAL_MS = 10000;
+
+const confirmer = createHealthConfirmer();
 
 // Resolve to `fallback` if `p` hasn't settled within `ms`. Never rejects, so it
 // is safe inside Promise.all without a sibling probe taking the batch down.
@@ -184,6 +191,7 @@ export function useServiceHealth() {
     // dots don't flash red for a probe cycle when the network or config changes.
     placeholderData: keepPreviousData,
     queryFn: async (): Promise<ServiceHealthStatus[]> => {
+      const round = confirmer.begin(probeSignature);
       // Snapshot the instance map for stable iteration. Each kind contributes
       // one ServiceHealthStatus with an `instances` breakdown — kinds with no
       // instances configured (rare; only after a user removes the last one)
@@ -269,6 +277,10 @@ export function useServiceHealth() {
                 online: false,
                 status: "offline" as HealthStatusKind,
                 message: "Health check timed out",
+              }).then((result) => {
+                const url = useConfigStore.getState().getActiveUrl(id, inst.id);
+                const final = !inst.enabled || !url || urlBlock(url, inst) !== null;
+                return confirmer.confirm(round, `${id}:${inst.id}`, result, final);
               });
             }),
           );
@@ -323,6 +335,9 @@ export function useServiceHealth() {
         };
       });
     },
-    refetchInterval: POLLING_INTERVALS.serviceHealth,
+    refetchInterval: (query) =>
+      query.state.data?.some((kind) => kind.instances.some((i) => i.unconfirmed))
+        ? CONFIRM_INTERVAL_MS
+        : POLLING_INTERVALS.serviceHealth,
   });
 }

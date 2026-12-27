@@ -202,8 +202,8 @@ export const qbittorrentTorrentAdapter: TorrentAdapter = {
       return {
         dlSpeed: s.dl_info_speed,
         upSpeed: s.up_info_speed,
-        dlTotalLifetime: s.alltime_dl,
-        upTotalLifetime: s.alltime_ul,
+        dlTotalLifetime: s.alltime_dl ?? 0,
+        upTotalLifetime: s.alltime_ul ?? 0,
         dlLimit: 0,
         upLimit: 0,
       };

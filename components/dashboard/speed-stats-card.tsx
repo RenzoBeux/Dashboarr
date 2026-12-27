@@ -121,13 +121,13 @@ export function SpeedStatsCard({ slotId }: WidgetComponentProps) {
   // Fan out across the resolved instances and sum their counters so a single
   // Speed pill represents the whole stack at a glance. Each instance keeps
   // its own cache slot via the [serviceId, instanceId, …] queryKey shape.
-  // Uses /sync/maindata (server_state) instead of /transfer/info because
-  // only server_state carries lifetime totals (alltime_dl/alltime_ul) — the
-  // dashboard "X GB total" used to reset when qBit restarted (#104).
+  // Lifetime totals persist across a qBit restart (#104) but cost one heavy
+  // request, so a card that only shows session totals doesn't ask for them.
+  const withLifetime = settings.totalsScope !== "session";
   const qbitQueries = useQueries({
     queries: qbitInstances.map((inst) => ({
-      queryKey: ["qbittorrent", inst.id, "serverState"] as const,
-      queryFn: () => getServerState(inst.id),
+      queryKey: ["qbittorrent", inst.id, "serverState", { withLifetime }] as const,
+      queryFn: () => getServerState(inst.id, withLifetime),
       refetchInterval: POLLING_INTERVALS.transferSpeed,
     })),
   });
@@ -273,15 +273,15 @@ export function SpeedStatsCard({ slotId }: WidgetComponentProps) {
   let upAlltime = 0;
   let dlSession = 0;
   let upSession = 0;
+  // A sum missing one client's lifetime total would read as the real one.
+  let alltimeKnown = true;
   for (const q of qbitQueries) {
     if (!q.data) continue;
     dlSpeed += q.data.dl_info_speed;
     upSpeed += q.data.up_info_speed;
-    // server_state carries both counters — alltime persists across restarts,
-    // session resets on each qBit start. The widget's `totalsScope` setting
-    // picks which subtitle(s) to render (see #104).
-    dlAlltime += q.data.alltime_dl;
-    upAlltime += q.data.alltime_ul;
+    if (q.data.alltime_dl === null || q.data.alltime_ul === null) alltimeKnown = false;
+    dlAlltime += q.data.alltime_dl ?? 0;
+    upAlltime += q.data.alltime_ul ?? 0;
     dlSession += q.data.dl_info_data;
     upSession += q.data.up_info_data;
   }
@@ -343,10 +343,10 @@ export function SpeedStatsCard({ slotId }: WidgetComponentProps) {
     clientTotalsMeaningful &&
     sabInstances.length === 0 &&
     nzbgetInstances.length === 0
-      ? buildTotalLines(scope, dlAlltime, dlSession)
+      ? buildTotalLines(scope, alltimeKnown ? dlAlltime : null, dlSession)
       : [];
   const upTotalLines = clientTotalsMeaningful
-    ? buildTotalLines(scope, upAlltime, upSession)
+    ? buildTotalLines(scope, alltimeKnown ? upAlltime : null, upSession)
     : [];
 
   return (
@@ -376,9 +376,11 @@ export function SpeedStatsCard({ slotId }: WidgetComponentProps) {
 
 function buildTotalLines(
   scope: SpeedStatsSettingsValue["totalsScope"],
-  alltime: number,
+  // null while a qBittorrent's lifetime total is still loading.
+  alltime: number | null,
   session: number,
 ): { label: string; value: string }[] {
+  const alltimeValue = alltime === null ? "–" : formatBytes(alltime);
   // Labels stay short ("total"/"session") so they fit inside the pill at
   // uiScale 1.3 — longer words like "all-time" overflow the 50%-width pill
   // even with min-w-0 + ellipsize. In Both mode the two rows are adjacent,
@@ -388,12 +390,12 @@ function buildTotalLines(
       return [{ label: "session", value: formatBytes(session) }];
     case "both":
       return [
-        { label: "total", value: formatBytes(alltime) },
+        { label: "total", value: alltimeValue },
         { label: "session", value: formatBytes(session) },
       ];
     case "alltime":
     default:
-      return [{ label: "total", value: formatBytes(alltime) }];
+      return [{ label: "total", value: alltimeValue }];
   }
 }
 
