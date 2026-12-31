@@ -2505,3 +2505,117 @@ describe("rTorrent XML-RPC path (#504)", () => {
     });
   });
 });
+
+describe("AdGuard Home connection probe (#575)", () => {
+  let originalFetch: typeof global.fetch;
+  let fetchSpy: jest.Mock;
+
+  const HTML_LOGIN =
+    "<!DOCTYPE html><html><head><title>Sign in</title></head><body>Cloudflare Access</body></html>";
+
+  function respond(
+    status: number,
+    body: string,
+    contentType = "text/plain; charset=utf-8",
+  ) {
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      statusText: status === 200 ? "OK" : "Error",
+      headers: new Headers({ "content-type": contentType }),
+      text: async () => body,
+      json: async () => JSON.parse(body),
+    };
+  }
+
+  beforeEach(() => {
+    originalFetch = global.fetch;
+    fetchSpy = jest.fn();
+    global.fetch = fetchSpy as any;
+    mockStateRef.current = makeState();
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it("rejects a 200 HTML login page on credentialed /control/login", async () => {
+    fetchSpy.mockResolvedValueOnce(respond(200, HTML_LOGIN, "text/html; charset=utf-8"));
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+      username: "admin",
+      password: "secret",
+    });
+    expect(result).toEqual({
+      kind: "unreachable",
+      message: expect.stringMatching(/authentication proxy/i),
+    });
+  });
+
+  it("rejects a 403 HTML proxy page on credentialed /control/login as unreachable", async () => {
+    fetchSpy.mockResolvedValueOnce(respond(403, HTML_LOGIN, "text/html; charset=utf-8"));
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+      username: "admin",
+      password: "secret",
+    });
+    expect(result).toEqual({
+      kind: "unreachable",
+      message: expect.stringMatching(/authentication proxy/i),
+    });
+  });
+
+  it("accepts a plain-text OK on credentialed /control/login", async () => {
+    fetchSpy.mockResolvedValueOnce(respond(200, "OK", "text/plain; charset=utf-8"));
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+      username: "admin",
+      password: "secret",
+    });
+    expect(result).toMatchObject({ kind: "ok" });
+  });
+
+  it("reports plain-text 403 from /control/login as auth_failed", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      respond(403, "invalid username or password\n", "text/plain; charset=utf-8"),
+    );
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+      username: "admin",
+      password: "wrong",
+    });
+    expect(result).toEqual({
+      kind: "auth_failed",
+      message: "invalid username or password",
+    });
+  });
+
+  it("rejects a 200 HTML page on userless /control/status", async () => {
+    fetchSpy.mockResolvedValueOnce(respond(200, HTML_LOGIN, "text/html; charset=utf-8"));
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+    });
+    expect(result).toEqual({
+      kind: "unreachable",
+      message: expect.stringMatching(/authentication proxy/i),
+    });
+  });
+
+  it("rejects non-AdGuard JSON on userless /control/status", async () => {
+    fetchSpy.mockResolvedValueOnce(respond(200, "{}", "application/json"));
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+    });
+    expect(result.kind).toBe("unreachable");
+  });
+
+  it("accepts valid /control/status JSON on a userless instance", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      respond(200, JSON.stringify({ version: "v1.0.1", running: true }), "application/json"),
+    );
+    const result = await testServiceConnection("adguard", {
+      url: "https://adguard.example.com",
+    });
+    expect(result).toMatchObject({ kind: "ok" });
+  });
+});
