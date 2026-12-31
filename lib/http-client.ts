@@ -415,7 +415,7 @@ export class AuthProxyResponseError extends HttpError {
 // text/* payload (e.g. Maintainerr answers JSON with a text/html content type),
 // so the body-head sniff alone decides. A genuine proxy login page still trips
 // the sniff, so an HTML response is caught either way.
-function looksLikeHtml(
+export function looksLikeHtml(
   contentType: string | null,
   body: unknown,
   allowTextBody = false,
@@ -2704,14 +2704,36 @@ async function runConnectionProbe(
         });
         if (res.status >= 500)
           return { kind: "unreachable", message: `Server error ${res.status}` };
+        const contentType = res.headers.get("content-type");
         if (res.status === 401 || res.status === 403) {
+          const body = await res.text().catch(() => "");
+          if (looksLikeHtml(contentType, body)) {
+            return { kind: "unreachable", message: AUTH_PROXY_MESSAGE };
+          }
           return {
             kind: "auth_failed",
             message:
               "This AdGuard Home requires a username and password — enter the admin credentials you use to sign into its web UI.",
           };
         }
-        if (res.ok) return { kind: "ok" };
+        if (res.ok) {
+          const body = await res.text().catch(() => "");
+          if (looksLikeHtml(contentType, body)) {
+            return { kind: "unreachable", message: AUTH_PROXY_MESSAGE };
+          }
+          try {
+            const parsed = JSON.parse(body) as { version?: unknown } | null;
+            if (parsed && typeof parsed === "object" && typeof parsed.version === "string") {
+              return { kind: "ok" };
+            }
+          } catch {
+            // Fall through to unexpected response below.
+          }
+          return {
+            kind: "unreachable",
+            message: "Unexpected response — check that the URL points to AdGuard Home",
+          };
+        }
         return { kind: "unreachable", message: `Unexpected status ${res.status}` };
       }
 
@@ -2738,14 +2760,24 @@ async function runConnectionProbe(
             : "Too many login attempts — AdGuard Home is rate-limiting",
         };
       }
+      const contentType = res.headers.get("content-type");
       if (res.status === 401 || res.status === 403) {
         const body = await res.text().catch(() => "");
+        if (looksLikeHtml(contentType, body)) {
+          return { kind: "unreachable", message: AUTH_PROXY_MESSAGE };
+        }
         return {
           kind: "auth_failed",
           message: body.trim() || "Wrong username or password",
         };
       }
-      if (res.ok) return { kind: "ok" };
+      if (res.ok) {
+        const body = await res.text().catch(() => "");
+        if (looksLikeHtml(contentType, body)) {
+          return { kind: "unreachable", message: AUTH_PROXY_MESSAGE };
+        }
+        return { kind: "ok" };
+      }
       return { kind: "unreachable", message: `Unexpected status ${res.status}` };
     }
 

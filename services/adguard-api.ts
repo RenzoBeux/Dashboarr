@@ -1,5 +1,10 @@
 import { Platform } from "react-native";
-import { buildUrl, resolveReachableUrl } from "@/lib/http-client";
+import {
+  AuthProxyResponseError,
+  buildUrl,
+  looksLikeHtml,
+  resolveReachableUrl,
+} from "@/lib/http-client";
 import { useConfigStore } from "@/store/config-store";
 import { SERVICE_DEFAULTS } from "@/lib/constants";
 import { getDemoResponse } from "@/lib/demo-data";
@@ -87,6 +92,11 @@ export async function adguardLogin(instanceId?: string): Promise<boolean> {
     const retryAfter = response.headers.get("retry-after");
     throw new AdguardRateLimitedError(retryAfter ? Number(retryAfter) || null : null);
   }
+  const contentType = response.headers.get("content-type");
+  const body = await response.text().catch(() => "");
+  if (looksLikeHtml(contentType, body)) {
+    throw new AuthProxyResponseError(response.status, response.statusText, url, body);
+  }
   if (!response.ok) return false;
 
   // Set-Cookie isn't readable on iOS (and usually not on Android either — see
@@ -151,12 +161,30 @@ export class AdguardHttpError extends Error {
   }
 }
 
-async function parseAdguardResponse<T>(response: Response): Promise<T> {
+async function parseAdguardResponse<T>(
+  response: Response,
+  url: string,
+  expectJson: boolean,
+): Promise<T> {
   const contentType = response.headers.get("content-type");
   if (contentType?.includes("application/json")) {
     return (await response.json()) as T;
   }
-  return (await response.text()) as unknown as T;
+  const body = await response.text();
+  if (looksLikeHtml(contentType, body)) {
+    throw new AuthProxyResponseError(response.status, response.statusText, url, body);
+  }
+  if (expectJson) {
+    try {
+      return JSON.parse(body) as T;
+    } catch {
+      throw new AdguardHttpError(
+        response.status,
+        "Unexpected non-JSON response from AdGuard Home",
+      );
+    }
+  }
+  return body as unknown as T;
 }
 
 function applyCookie(headers: Headers, cookie: string | null): void {
@@ -170,6 +198,7 @@ async function adguardRequest<T>(
   path: string,
   options?: RequestInit,
   instanceId?: string,
+  expectJson = true,
 ): Promise<T> {
   const id = resolveAdguardInstanceId(instanceId);
   // Bound before the settings are read, like the login.
@@ -200,7 +229,8 @@ async function adguardRequest<T>(
 
   applyCookie(headers, await cookies.cookieForRequest(id, session));
 
-  const response = await fetch(buildUrl(baseUrl, apiBase, path), {
+  const url = buildUrl(baseUrl, apiBase, path);
+  const response = await fetch(url, {
     ...options,
     headers,
   });
@@ -209,19 +239,35 @@ async function adguardRequest<T>(
   // hits this (it never sent a cookie to expire), so this only fires for a
   // genuinely credentialed instance.
   if (response.status === 401 || response.status === 403) {
+    const errorBody = await response.text().catch(() => "");
+    if (looksLikeHtml(response.headers.get("content-type"), errorBody)) {
+      throw new AuthProxyResponseError(response.status, response.statusText, url, errorBody);
+    }
     await cookies.dropCookie(id, session);
     await ensureAuth(id);
     applyCookie(headers, await cookies.cookieForRequest(id, session));
-    const retry = await fetch(buildUrl(baseUrl, apiBase, path), {
+    const retry = await fetch(url, {
       ...options,
       headers,
     });
-    if (!retry.ok) throw new AdguardHttpError(retry.status, await retry.text());
-    return parseAdguardResponse<T>(retry);
+    if (!retry.ok) {
+      const retryBody = await retry.text().catch(() => "");
+      if (looksLikeHtml(retry.headers.get("content-type"), retryBody)) {
+        throw new AuthProxyResponseError(retry.status, retry.statusText, url, retryBody);
+      }
+      throw new AdguardHttpError(retry.status, retryBody);
+    }
+    return parseAdguardResponse<T>(retry, url, expectJson);
   }
 
-  if (!response.ok) throw new AdguardHttpError(response.status, await response.text());
-  return parseAdguardResponse<T>(response);
+  if (!response.ok) {
+    const errorBody = await response.text().catch(() => "");
+    if (looksLikeHtml(response.headers.get("content-type"), errorBody)) {
+      throw new AuthProxyResponseError(response.status, response.statusText, url, errorBody);
+    }
+    throw new AdguardHttpError(response.status, errorBody);
+  }
+  return parseAdguardResponse<T>(response, url, expectJson);
 }
 
 /**
@@ -295,6 +341,7 @@ export async function setProtection(
       body: JSON.stringify(body),
     },
     instanceId,
+    false,
   );
   return body;
 }
@@ -373,6 +420,7 @@ export function addRewrite(
       body: JSON.stringify(entry),
     },
     instanceId,
+    false,
   );
 }
 
@@ -391,6 +439,7 @@ export function deleteRewrite(
       body: JSON.stringify(entry),
     },
     instanceId,
+    false,
   );
 }
 

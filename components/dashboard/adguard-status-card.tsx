@@ -63,8 +63,10 @@ export function AdguardStatusCard({ slotId }: WidgetComponentProps) {
     (acc, q) => {
       const stats = q.data as AdguardStats | undefined;
       if (!stats) return acc;
-      acc.total += stats.num_dns_queries;
-      acc.blocked += stats.num_blocked_filtering;
+      acc.total += Number.isFinite(stats.num_dns_queries) ? stats.num_dns_queries : 0;
+      acc.blocked += Number.isFinite(stats.num_blocked_filtering)
+        ? stats.num_blocked_filtering
+        : 0;
       return acc;
     },
     { total: 0, blocked: 0 },

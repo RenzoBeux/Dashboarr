@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { ChevronRight, Filter, Network } from "lucide-react-native";
 import { CachedDataBanner } from "@/components/common/cached-data-banner";
+import { ErrorBanner } from "@/components/common/error-banner";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { ServiceHeader } from "@/components/common/service-header";
 import { WorkspaceServiceGuard } from "@/components/common/workspace-service-guard";
@@ -75,7 +76,7 @@ function AdguardScreenInner() {
 }
 
 function StatsCard() {
-  const { data, isLoading } = useAdguardStats();
+  const { data, isLoading, error } = useAdguardStats();
 
   if (isLoading && !data) {
     return (
@@ -87,9 +88,22 @@ function StatsCard() {
       </Card>
     );
   }
-  if (!data) return null;
+  if (!data) {
+    return error ? <ErrorBanner error={error} title="Couldn't load stats" /> : null;
+  }
 
-  if (data.num_dns_queries === 0) {
+  const numQueries = Number.isFinite(data.num_dns_queries) ? data.num_dns_queries : 0;
+  const numBlocked = Number.isFinite(data.num_blocked_filtering)
+    ? data.num_blocked_filtering
+    : 0;
+  const numSafeBrowsing = Number.isFinite(data.num_replaced_safebrowsing)
+    ? data.num_replaced_safebrowsing
+    : 0;
+  const avgProcessingTime = Number.isFinite(data.avg_processing_time)
+    ? data.avg_processing_time
+    : 0;
+
+  if (numQueries === 0) {
     return (
       <Card>
         <CardHeader>
@@ -100,7 +114,7 @@ function StatsCard() {
     );
   }
 
-  const percentBlocked = (data.num_blocked_filtering / data.num_dns_queries) * 100;
+  const percentBlocked = (numBlocked / numQueries) * 100;
 
   return (
     <Card>
@@ -110,19 +124,19 @@ function StatsCard() {
       <View className="flex-row items-center gap-4">
         <BlockedRing percent={percentBlocked} />
         <View className="flex-1 flex-row flex-wrap gap-x-6 gap-y-3">
-          <StatItem label="Queries" value={data.num_dns_queries.toLocaleString()} />
+          <StatItem label="Queries" value={numQueries.toLocaleString()} />
           <StatItem
             label="Blocked"
-            value={data.num_blocked_filtering.toLocaleString()}
+            value={numBlocked.toLocaleString()}
             className="text-danger"
           />
           <StatItem
             label="Safe Browsing"
-            value={data.num_replaced_safebrowsing.toLocaleString()}
+            value={numSafeBrowsing.toLocaleString()}
           />
           <StatItem
             label="Avg. response"
-            value={`${Math.round(data.avg_processing_time * 1000)}ms`}
+            value={`${Math.round(avgProcessingTime * 1000)}ms`}
           />
         </View>
       </View>
@@ -159,8 +173,8 @@ function ActivityCard() {
         <SkeletonCardContent rows={3} />
       ) : (
         <QueriesOverTimeChart
-          dnsQueries={data?.dns_queries ?? []}
-          blockedFiltering={data?.blocked_filtering ?? []}
+          dnsQueries={Array.isArray(data?.dns_queries) ? data.dns_queries : []}
+          blockedFiltering={Array.isArray(data?.blocked_filtering) ? data.blocked_filtering : []}
           timeUnits={data?.time_units ?? "hours"}
           asOfMs={dataUpdatedAt || Date.now()}
         />
@@ -225,9 +239,12 @@ function FilteringCard() {
   const { data, isLoading } = useAdguardFilterStatus();
   const refresh = useRefreshAdguardFilters();
 
-  const filters = data?.filters ?? [];
+  const filters = Array.isArray(data?.filters) ? data.filters : [];
   const enabledCount = filters.filter((f) => f.enabled).length;
-  const totalRules = filters.reduce((sum, f) => sum + (f.enabled ? f.rules_count : 0), 0);
+  const totalRules = filters.reduce(
+    (sum, f) => sum + (f.enabled && Number.isFinite(f.rules_count) ? f.rules_count : 0),
+    0,
+  );
   const lastUpdated = filters.reduce<string | undefined>(
     (latest, f) => (!latest || (f.last_updated && f.last_updated > latest) ? f.last_updated : latest),
     undefined,
@@ -279,7 +296,7 @@ function RecentQueriesCard() {
     undefined,
     ADGUARD_PREVIEW_POLL_MS,
   );
-  const rows = (data?.data ?? []).slice(0, PREVIEW_QUERY_COUNT);
+  const rows = (Array.isArray(data?.data) ? data.data : []).slice(0, PREVIEW_QUERY_COUNT);
 
   return (
     <Card>
@@ -311,7 +328,7 @@ function RecentQueriesCard() {
 function LocalDnsCard() {
   const router = useRouter();
   const { data, isLoading } = useAdguardRewrites();
-  const records = data ?? [];
+  const records = Array.isArray(data) ? data : [];
 
   return (
     <Card>
