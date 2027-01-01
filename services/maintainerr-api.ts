@@ -120,6 +120,33 @@ export async function excludeFromCollection(
   if (failure) throw new Error(failure);
 }
 
+// An *arr delete plus a media-server rescan can run long, so the default 15s
+// serviceRequest timeout is too short.
+const HANDLE_TIMEOUT = 120_000;
+
+/**
+ * Runs the collection's configured action on a single item immediately,
+ * ignoring the retention window. POST /api/collections/media/handle answers
+ * 201 with an empty body, so the response (and the countdown) are discarded.
+ * `collectionId` must stay a JSON number — upstream's z.number().int() rejects
+ * a converted string; `mediaId` is the row's mediaServerId string.
+ * Errors: 409 (rule or collection run holds the lock, the action failed, or the
+ * action is "do nothing") and 404 (collection or item not found), both with a
+ * message body that toastError shows.
+ */
+export async function runCollectionAction(
+  collectionId: number,
+  mediaServerId: string,
+  instanceId?: string,
+): Promise<void> {
+  await serviceRequest("maintainerr", "/api/collections/media/handle", {
+    method: "POST",
+    body: JSON.stringify({ collectionId, mediaId: mediaServerId }),
+    instanceId,
+    timeout: HANDLE_TIMEOUT,
+  });
+}
+
 // --- Pure helpers (unit-tested) ---
 
 /**
@@ -281,6 +308,53 @@ export function maintainerrActionLabel(
       return { label: `Unmonitors after ${days}`, icon: "unmonitor" };
     default:
       return { label: `Handled after ${days}`, icon: "unmonitor" };
+  }
+}
+
+// The actions with a hand-run verb below. DO_NOTHING (4) never acts, and an
+// action this app doesn't know yet is left out too: it can't say what it does,
+// and it could delete.
+const RUNNABLE_ACTIONS: ReadonlySet<number> = new Set([0, 1, 2, 3, 5, 6, 7]);
+
+/** Whether a collection's configured action can be run by hand on one item. */
+export function maintainerrCanRunAction(arrAction: number): boolean {
+  return RUNNABLE_ACTIONS.has(arrAction);
+}
+
+export interface MaintainerrActionVerb {
+  /** Verb used in the confirm dialog and the toast ("Delete", "Unmonitor", ...). */
+  verb: string;
+  /** True when the action deletes files (danger tone). */
+  destructive: boolean;
+  icon: Exclude<MaintainerrActionIcon, "none">;
+}
+
+/**
+ * Wording, danger flag and icon for the per-item "run action now" button.
+ * Delete and unmonitor-and-delete are destructive (danger confirm); unmonitor
+ * and the immediate quality-profile change are not. `type` is the collection's
+ * media type: Maintainerr runs UNMONITOR_DELETE_EXISTING (2) on a movie
+ * collection as a plain Delete (effectiveArrAction in its contracts), since
+ * Radarr has nothing else to unmonitor.
+ */
+export function maintainerrActionVerb(arrAction: number, type?: string): MaintainerrActionVerb {
+  switch (arrAction) {
+    case 0: // DELETE
+    case 5: // DELETE_SHOW_IF_EMPTY
+      return { verb: "Delete", destructive: true, icon: "delete" };
+    case 2: // UNMONITOR_DELETE_EXISTING
+      if (type === "movie") return { verb: "Delete", destructive: true, icon: "delete" };
+      return { verb: "Unmonitor and delete", destructive: true, icon: "delete" };
+    case 1: // UNMONITOR_DELETE_ALL
+      return { verb: "Unmonitor and delete", destructive: true, icon: "delete" };
+    case 3: // UNMONITOR
+    case 6: // UNMONITOR_SHOW_IF_EMPTY
+      return { verb: "Unmonitor", destructive: false, icon: "unmonitor" };
+    case 7: // CHANGE_QUALITY_PROFILE
+      return { verb: "Change quality profile", destructive: false, icon: "quality" };
+    default:
+      // Not offered (maintainerrCanRunAction), but assume the worst if it ever is.
+      return { verb: "Run the action", destructive: true, icon: "delete" };
   }
 }
 

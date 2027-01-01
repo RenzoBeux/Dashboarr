@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { useLocalSearchParams } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { Pressable, Text, View } from "react-native";
-import { ShieldCheck } from "lucide-react-native";
+import { EyeOff, ShieldCheck, SlidersHorizontal, Trash2 } from "lucide-react-native";
+import type { LucideIcon } from "lucide-react-native";
 import { BackHeader } from "@/components/common/back-header";
 import { ConfirmModal } from "@/components/common/confirm-modal";
 import { ErrorBanner } from "@/components/common/error-banner";
@@ -18,11 +20,34 @@ import {
   useExcludeMaintainerrMedia,
   useMaintainerrCollectionMedia,
   useMaintainerrCollections,
+  useRunMaintainerrAction,
 } from "@/hooks/use-maintainerr";
 import { lightHaptic, mediumHaptic } from "@/lib/haptics";
+import { isAbortError } from "@/lib/http-client";
 import { formatBytes, relativeDate } from "@/lib/utils";
-import { maintainerrActionDate, maintainerrMediaTitle } from "@/services/maintainerr-api";
+import {
+  maintainerrActionDate,
+  maintainerrActionVerb,
+  maintainerrCanRunAction,
+  maintainerrMediaTitle,
+  type MaintainerrActionVerb,
+} from "@/services/maintainerr-api";
 import type { MaintainerrCollection, MaintainerrCollectionMedia } from "@/lib/types";
+
+// Row glyphs for the per-item "run action" button, mirroring the overview's mapping.
+const RUN_ICON: Record<MaintainerrActionVerb["icon"], LucideIcon> = {
+  delete: Trash2,
+  unmonitor: EyeOff,
+  quality: SlidersHorizontal,
+};
+
+type PendingAction = "run" | "exclude";
+
+// Aborting a handle request stops us waiting, not Maintainerr: the action keeps
+// running there. Our own 120s limit aborts; the OS can also give up first.
+function lostTrackOfRun(err: unknown): boolean {
+  return isAbortError(err) || (err instanceof TypeError && /timed out/i.test(err.message));
+}
 
 export default function MaintainerrCollectionScreen() {
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
@@ -55,37 +80,86 @@ export default function MaintainerrCollectionScreen() {
   }, [lastPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   // Target and visibility are separate so the modal's message doesn't flash to
-  // the fallback while it fades out after confirm/cancel.
-  const [confirmTarget, setConfirmTarget] = useState<MaintainerrCollectionMedia | null>(null);
-  const [confirmVisible, setConfirmVisible] = useState(false);
+  // the fallback while it fades out after confirm/cancel. Kept separate per
+  // action so the two modals never chain or clobber each other's state.
+  const [excludeTarget, setExcludeTarget] = useState<MaintainerrCollectionMedia | null>(null);
+  const [excludeVisible, setExcludeVisible] = useState(false);
+  const [runTarget, setRunTarget] = useState<MaintainerrCollectionMedia | null>(null);
+  const [runVisible, setRunVisible] = useState(false);
   const exclude = useExcludeMaintainerrMedia();
-  // Tracked per item rather than read off `exclude.variables`, which only holds
-  // the latest call: a second Exclude would clear the first row's spinner.
-  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const run = useRunMaintainerrAction();
+  const queryClient = useQueryClient();
+  // Which action each row has in flight, tracked per item rather than read off
+  // the mutations' variables, which only hold the latest call.
+  const [pending, setPending] = useState<ReadonlyMap<string, PendingAction>>(new Map());
+  // Maintainerr runs one collection action at a time. A second Run while one is
+  // in flight answers 409 at once (the handle route only tries its execution
+  // lock), and an Exclude queues behind it for up to 30s, past our 15s request
+  // limit. So any pending action disables Run on every row, and a pending Run
+  // disables Exclude too.
+  const runInFlight = [...pending.values()].includes("run");
+
+  const markPending = (mediaServerId: string, action: PendingAction) =>
+    setPending((prev) => new Map(prev).set(mediaServerId, action));
+  const unmarkPending = (mediaServerId: string) =>
+    setPending((prev) => {
+      const next = new Map(prev);
+      next.delete(mediaServerId);
+      return next;
+    });
 
   const confirmExclude = async () => {
-    const target = confirmTarget;
-    setConfirmVisible(false);
+    const target = excludeTarget;
+    setExcludeVisible(false);
     if (!target) return;
     mediumHaptic();
     const title = mediaTitle(target);
     const mediaServerId = target.mediaServerId;
-    setPending((prev) => new Set(prev).add(mediaServerId));
+    markPending(mediaServerId, "exclude");
     // mutateAsync, not mutate's per-call callbacks: those fire only for the
     // latest call, so overlapping excludes would drop the earlier toast.
     try {
       await exclude.mutateAsync({ collectionId: id, mediaServerId });
       toast(`${title} excluded`);
     } catch (err) {
-      toastError(`Couldn't exclude ${title}`, err);
+      toastError(`Couldn't exclude ${title}`, err, (message) => `${title}: ${message}`);
     } finally {
-      setPending((prev) => {
-        const next = new Set(prev);
-        next.delete(mediaServerId);
-        return next;
-      });
+      unmarkPending(mediaServerId);
     }
   };
+
+  const confirmRun = async () => {
+    const target = runTarget;
+    setRunVisible(false);
+    if (!target) return;
+    // A refetch dropped the collection (deleted on the server) while the
+    // confirm was open.
+    if (!collection) {
+      toastError("This collection no longer exists");
+      return;
+    }
+    mediumHaptic();
+    const title = mediaTitle(target);
+    const mediaServerId = target.mediaServerId;
+    const { verb } = maintainerrActionVerb(collection.arrAction, collection.type);
+    markPending(mediaServerId, "run");
+    try {
+      await run.mutateAsync({ collectionId: id, mediaServerId });
+      toast(`${verb} done: ${title}`);
+    } catch (err) {
+      if (lostTrackOfRun(err)) {
+        toast(`Maintainerr is still working on ${title}. Pull to refresh in a moment to confirm.`, "info");
+        // The mutation only refreshes on success; the row may already be gone.
+        queryClient.invalidateQueries({ queryKey: ["maintainerr"] });
+      } else {
+        toastError(`Couldn't ${verb.toLowerCase()} ${title}`, err, (message) => `${title}: ${message}`);
+      }
+    } finally {
+      unmarkPending(mediaServerId);
+    }
+  };
+
+  const runVerb = collection ? maintainerrActionVerb(collection.arrAction, collection.type) : null;
 
   return (
     <ScreenWrapper refreshing={refreshing} onRefresh={onRefresh}>
@@ -117,10 +191,16 @@ export default function MaintainerrCollectionScreen() {
                 key={item.id}
                 item={item}
                 collection={collection}
-                busy={pending.has(item.mediaServerId)}
+                pendingAction={pending.get(item.mediaServerId)}
+                runDisabled={pending.size > 0}
+                excludeDisabled={pending.has(item.mediaServerId) || runInFlight}
                 onExclude={() => {
-                  setConfirmTarget(item);
-                  setConfirmVisible(true);
+                  setExcludeTarget(item);
+                  setExcludeVisible(true);
+                }}
+                onRun={() => {
+                  setRunTarget(item);
+                  setRunVisible(true);
                 }}
               />
             ))}
@@ -146,15 +226,28 @@ export default function MaintainerrCollectionScreen() {
       </Card>
 
       <ConfirmModal
-        visible={confirmVisible}
+        visible={excludeVisible}
         title="Exclude from collection"
-        message={`Keep ${confirmTarget ? mediaTitle(confirmTarget) : "this item"} out of ${
+        message={`Keep ${excludeTarget ? mediaTitle(excludeTarget) : "this item"} out of ${
           collection?.title ?? "this collection"
         }? Maintainerr removes it now and the collection's rules skip it from then on.`}
         icon={ShieldCheck}
         confirmLabel="Exclude"
         onConfirm={confirmExclude}
-        onCancel={() => setConfirmVisible(false)}
+        onCancel={() => setExcludeVisible(false)}
+      />
+
+      <ConfirmModal
+        visible={runVisible}
+        title={runVerb ? `Run: ${runVerb.verb}` : "Run action"}
+        message={`Run "${runVerb ? runVerb.verb.toLowerCase() : "the collection's action"}" on ${
+          runTarget ? mediaTitle(runTarget) : "this item"
+        } now, without waiting for the collection's schedule?`}
+        icon={runVerb ? RUN_ICON[runVerb.icon] : undefined}
+        tone={runVerb?.destructive ? "danger" : "default"}
+        confirmLabel="Run Now"
+        onConfirm={confirmRun}
+        onCancel={() => setRunVisible(false)}
       />
     </ScreenWrapper>
   );
@@ -169,13 +262,19 @@ function mediaTitle(item: MaintainerrCollectionMedia): string {
 function MediaRow({
   item,
   collection,
-  busy,
+  pendingAction,
+  runDisabled,
+  excludeDisabled,
   onExclude,
+  onRun,
 }: {
   item: MaintainerrCollectionMedia;
   collection: MaintainerrCollection | undefined;
-  busy: boolean;
+  pendingAction: PendingAction | undefined;
+  runDisabled: boolean;
+  excludeDisabled: boolean;
   onExclude: () => void;
+  onRun: () => void;
 }) {
   // When the worker acts on this item; what it does is already on the
   // collection row, so the date alone is shown ("Scheduled", the Overview's word).
@@ -187,6 +286,12 @@ function MediaRow({
     actionDate ? `Scheduled ${relativeDate(actionDate.toISOString())}` : null,
     item.sizeBytes ? formatBytes(item.sizeBytes) : null,
   ].filter(Boolean);
+  // Maintainerr's own UI offers the trigger only for members its rules added
+  // (MediaModal's canTriggerRuleAction), so a manually added one gets Exclude only.
+  const runIcon =
+    collection && maintainerrCanRunAction(collection.arrAction) && !item.isManual
+      ? RUN_ICON[maintainerrActionVerb(collection.arrAction, collection.type).icon]
+      : null;
 
   return (
     <View className="flex-row items-center gap-3">
@@ -201,15 +306,50 @@ function MediaRow({
           </Text>
         ) : null}
       </View>
-      <Pressable
+      {runIcon ? (
+        <RowButton
+          label="Run"
+          icon={runIcon}
+          pending={pendingAction === "run"}
+          disabled={runDisabled}
+          onPress={onRun}
+        />
+      ) : null}
+      <RowButton
+        label="Exclude"
+        icon={ShieldCheck}
+        pending={pendingAction === "exclude"}
+        disabled={excludeDisabled}
         onPress={onExclude}
-        disabled={busy}
-        hitSlop={6}
-        className="flex-row items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 active:opacity-70"
-      >
-        {busy ? <Spinner size={14} /> : <Icon icon={ShieldCheck} size={14} color="#a1a1aa" />}
-        <Text className="text-zinc-200 text-xs font-medium">Exclude</Text>
-      </Pressable>
+      />
     </View>
+  );
+}
+
+function RowButton({
+  label,
+  icon,
+  pending,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  icon: LucideIcon;
+  pending: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      hitSlop={6}
+      className={`flex-row items-center gap-1.5 rounded-lg bg-zinc-800 px-3 py-1.5 active:opacity-70 ${
+        disabled && !pending ? "opacity-50" : ""
+      }`}
+    >
+      {pending ? <Spinner size={14} /> : <Icon icon={icon} size={14} color="#a1a1aa" />}
+      <Text className="text-zinc-200 text-xs font-medium">{label}</Text>
+    </Pressable>
   );
 }

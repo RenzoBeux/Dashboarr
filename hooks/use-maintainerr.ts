@@ -6,6 +6,7 @@ import {
   getCollections,
   getHealth,
   getVersion,
+  runCollectionAction,
 } from "@/services/maintainerr-api";
 import { useInstanceTarget } from "@/hooks/use-instance-target";
 import { useServiceMutation, useServiceQuery } from "@/hooks/use-service-query";
@@ -52,6 +53,15 @@ export function useExcludeMaintainerrMedia(instanceId?: string) {
     "maintainerr",
     ({ collectionId, mediaServerId }: { collectionId: number; mediaServerId: string }, id) =>
       excludeFromCollection(collectionId, mediaServerId, id),
+    instanceId,
+  );
+}
+
+export function useRunMaintainerrAction(instanceId?: string) {
+  return useServiceMutation(
+    "maintainerr",
+    ({ collectionId, mediaServerId }: { collectionId: number; mediaServerId: string }, id) =>
+      runCollectionAction(collectionId, mediaServerId, id),
     instanceId,
   );
 }
