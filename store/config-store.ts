@@ -4,6 +4,9 @@ import type {
   Dashboard,
   ExportPayload,
   HomeNetwork,
+  IssueBannerDisplay,
+  IssueBannerOverride,
+  IssueBannerSettings,
   NotifCategory,
   NotificationSettings,
   ServiceConfig,
@@ -32,6 +35,7 @@ export type {
   WidgetSlotSettings,
 } from "@/lib/config-types";
 import {
+  DEFAULT_ISSUE_BANNER_SETTINGS,
   DEFAULT_NOTIFICATION_SETTINGS,
   defaultDashboards,
   defaultInstances,
@@ -115,6 +119,7 @@ import {
   sanitizeWolDevices,
   truncateText,
   validateExportPayload,
+  coerceIssueBannerSettings,
 } from "@/store/config-schema";
 import { resetInstanceSessions } from "@/lib/session-registry";
 import {
@@ -125,6 +130,7 @@ import {
 import { prepareBackendRestore, useBackendStore } from "@/store/backend-store";
 import { requireDeviceAuth } from "@/lib/device-auth";
 import { useAddDefaultsStore, addDefaultsKey } from "@/store/add-defaults-store";
+import { useIssueHideStore } from "@/store/issue-hide-store";
 import { queryClient } from "@/lib/query-client";
 import { ARR_LINK_DETECTION } from "@/lib/bazarr-link";
 import type { ServiceId, WidgetId } from "@/lib/constants";
@@ -247,6 +253,8 @@ interface ConfigState {
   // Calendar first day of week: follow the device or force Sunday/Monday.
   weekStart: WeekStart;
   notificationSettings: NotificationSettings;
+  // v66: how health and queue issues show on the *arr screens.
+  issueBanners: IssueBannerSettings;
 }
 
 
@@ -409,6 +417,17 @@ interface ConfigActions {
   // v42: replace the muted-category list for one qBittorrent instance. An
   // empty list deletes the entry; an empty map is stored as undefined.
   setQbtMutedCategories: (instanceId: string, categories: string[]) => void;
+  // v66: a global issue banner setting.
+  setIssueBannerSetting: <K extends keyof IssueBannerDisplay>(
+    key: K,
+    value: IssueBannerDisplay[K],
+  ) => void;
+  // v66: write or clear ("inherit") one per-instance issue banner override.
+  setInstanceIssueBannerOverride: <K extends keyof IssueBannerOverride>(
+    instanceId: string,
+    key: K,
+    value: IssueBannerOverride[K] | "inherit",
+  ) => void;
 
   // Lookup helpers. instanceId is optional — when omitted, the active instance
   // for that kind is used (legacy single-instance behavior).
@@ -459,6 +478,30 @@ type ConfigStore = ConfigState & ConfigActions;
 // defaultServiceConfig / makeInstance / defaultInstances / defaultDashboards
 // live in lib/config-defaults.ts (pure) so the backend's web editor can build
 // a blank configuration with the same shapes.
+
+// Per-instance maps are stored as undefined instead of empty.
+function withoutInstance<T>(
+  map: Record<string, T>,
+  instanceId: string,
+): Record<string, T> | undefined {
+  const { [instanceId]: _drop, ...rest } = map;
+  return Object.keys(rest).length === 0 ? undefined : rest;
+}
+
+/** Writes one key of an instance's overrides; "inherit" clears it. */
+function withInstanceOverride<T extends object, K extends keyof T>(
+  map: Record<string, T> | undefined,
+  instanceId: string,
+  key: K,
+  value: T[K] | "inherit",
+): Record<string, T> | undefined {
+  const entry = { ...map?.[instanceId] } as T;
+  if (value === "inherit") delete entry[key];
+  else entry[key] = value as T[K];
+  return Object.keys(entry).length === 0
+    ? withoutInstance(map ?? {}, instanceId)
+    : { ...map, [instanceId]: entry };
+}
 
 function defaultActiveInstance(
   instances: Record<ServiceId, ServiceInstance[]>,
@@ -1034,6 +1077,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
   appTheme: DEFAULT_APP_THEME,
   weekStart: DEFAULT_WEEK_START,
   notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+  issueBanners: DEFAULT_ISSUE_BANNER_SETTINGS,
 
   hydrate: async () => {
     // Loading half a restore would pair one configuration's settings with the
@@ -1548,6 +1592,9 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       ...DEFAULT_NOTIFICATION_SETTINGS,
       ...(storedNotificationSettings ?? {}),
     };
+    const issueBanners =
+      coerceIssueBannerSettings(getJSON<unknown>(STORAGE_KEYS.issueBanners)) ??
+      DEFAULT_ISSUE_BANNER_SETTINGS;
 
     // v22: one-shot upgrade — fold the legacy `ACTIVE_INSTANCE_KEY` payload
     // onto dashboards that don't already carry an activeInstance map. Mirrors
@@ -1610,6 +1657,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       appTheme,
       weekStart,
       notificationSettings,
+      issueBanners,
       hydrated: true,
     });
   },
@@ -1647,6 +1695,8 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     // Drop this instance's remembered add-sheet defaults. They are stored apart
     // from the config, so a demo instance's would otherwise outlive it.
     useAddDefaultsStore.getState().prune(addDefaultsKey(id, instanceId));
+    // And the banners and health checks hidden on it (this phone only).
+    useIssueHideStore.getState().forgetInstance(instanceId);
     if (!demoMode) {
       // Same for Seerr's in-memory session entries and the persisted stale-host
       // list (#332). The server-side logout is the caller's job (seerrClearSession
@@ -1717,21 +1767,28 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
       // v42: same for the muted-category map.
       let notificationSettings = state.notificationSettings;
       if (notificationSettings.perInstance?.[instanceId] !== undefined) {
-        const { [instanceId]: _drop, ...rest } = notificationSettings.perInstance;
         notificationSettings = {
           ...notificationSettings,
-          perInstance: Object.keys(rest).length === 0 ? undefined : rest,
+          perInstance: withoutInstance(notificationSettings.perInstance, instanceId),
         };
       }
       if (notificationSettings.qbtMutedCategories?.[instanceId] !== undefined) {
-        const { [instanceId]: _drop, ...rest } = notificationSettings.qbtMutedCategories;
         notificationSettings = {
           ...notificationSettings,
-          qbtMutedCategories: Object.keys(rest).length === 0 ? undefined : rest,
+          qbtMutedCategories: withoutInstance(notificationSettings.qbtMutedCategories, instanceId),
         };
       }
       if (!state.demoMode && notificationSettings !== state.notificationSettings) {
         setJSON(STORAGE_KEYS.notificationSettings, notificationSettings);
+      }
+      // v66: same for the issue banner overrides.
+      let issueBanners = state.issueBanners;
+      if (issueBanners.perInstance?.[instanceId] !== undefined) {
+        issueBanners = {
+          ...issueBanners,
+          perInstance: withoutInstance(issueBanners.perInstance, instanceId),
+        };
+        if (!state.demoMode) setJSON(STORAGE_KEYS.issueBanners, issueBanners);
       }
 
       const derived = recomputeDerivedFromActive(
@@ -1745,6 +1802,7 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
         instanceSecrets,
         dashboards,
         notificationSettings,
+        issueBanners,
         ...derived,
       };
     });
@@ -2657,21 +2715,9 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
 
   setInstanceNotificationOverride: (instanceId, category, value) => {
     const current = get().notificationSettings;
-    const map = { ...(current.perInstance ?? {}) };
-    const entry = { ...(map[instanceId] ?? {}) };
-    if (value === "inherit") {
-      delete entry[category];
-    } else {
-      entry[category] = value;
-    }
-    if (Object.keys(entry).length === 0) {
-      delete map[instanceId];
-    } else {
-      map[instanceId] = entry;
-    }
     const next: NotificationSettings = {
       ...current,
-      perInstance: Object.keys(map).length === 0 ? undefined : map,
+      perInstance: withInstanceOverride(current.perInstance, instanceId, category, value),
     };
     // Demo instance ids are not saved, so their overrides stay in memory.
     if (!get().demoMode) setJSON(STORAGE_KEYS.notificationSettings, next);
@@ -2693,6 +2739,23 @@ export const useConfigStore = create<ConfigStore>((set, get) => ({
     };
     if (!get().demoMode) setJSON(STORAGE_KEYS.notificationSettings, next);
     set({ notificationSettings: next });
+  },
+
+  setIssueBannerSetting: (key, value) => {
+    const next = { ...get().issueBanners, [key]: value };
+    if (!get().demoMode) setJSON(STORAGE_KEYS.issueBanners, next);
+    set({ issueBanners: next });
+  },
+
+  setInstanceIssueBannerOverride: (instanceId, key, value) => {
+    const current = get().issueBanners;
+    const next: IssueBannerSettings = {
+      ...current,
+      perInstance: withInstanceOverride(current.perInstance, instanceId, key, value),
+    };
+    // Demo instance ids are not saved, so their overrides stay in memory.
+    if (!get().demoMode) setJSON(STORAGE_KEYS.issueBanners, next);
+    set({ issueBanners: next });
   },
 
   // --- Lookup helpers ---
@@ -3011,6 +3074,7 @@ async function restoreConfig(payload: ExportPayload): Promise<void> {
   const dashboards = repairOrphanedHomeNetworkSelection(payload.dashboards, homeNetworks);
   const activeDashboardId = payload.activeDashboardId;
   const notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS, ...payload.notificationSettings };
+  const issueBanners = payload.issueBanners ?? DEFAULT_ISSUE_BANNER_SETTINGS;
   const seerrStaleHosts: Record<string, string[]> = {};
   const next = {
     serviceInstances,
@@ -3032,6 +3096,7 @@ async function restoreConfig(payload: ExportPayload): Promise<void> {
     appTheme: payload.appTheme ?? DEFAULT_APP_THEME,
     weekStart: payload.weekStart ?? DEFAULT_WEEK_START,
     notificationSettings,
+    issueBanners,
     seerrStaleHosts,
   };
 
@@ -3064,6 +3129,7 @@ async function restoreConfig(payload: ExportPayload): Promise<void> {
       [STORAGE_KEYS.globalCustomHeaders]: next.globalCustomHeaders,
       [STORAGE_KEYS.uiScale]: next.uiScale,
       [STORAGE_KEYS.notificationSettings]: notificationSettings,
+      [STORAGE_KEYS.issueBanners]: issueBanners,
       [STORAGE_KEYS.seerrStaleHosts]: seerrStaleHosts,
     };
     for (const kind of SERVICE_IDS) values[`${STORAGE_KEYS.services}.${kind}`] = serviceInstances[kind];
@@ -3135,6 +3201,7 @@ export function buildExportPayload(): ExportPayload {
     appTheme,
     weekStart,
     notificationSettings: notifSettings,
+    issueBanners,
   } = useConfigStore.getState();
   const { url, sharedSecret, deviceId, ignoreCertErrors } = useBackendStore.getState();
 
@@ -3160,5 +3227,6 @@ export function buildExportPayload(): ExportPayload {
     uiScale,
     appTheme,
     weekStart,
+    issueBanners,
   };
 }

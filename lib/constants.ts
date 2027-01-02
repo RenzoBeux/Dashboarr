@@ -434,6 +434,8 @@ export const STORAGE_KEYS = {
   // Legacy key — read-only fallback for pre-widget-id dashboards.
   dashboardOrderLegacy: "app.dashboardOrder",
   notificationSettings: "app.notificationSettings",
+  // v66: issue banners on the *arr screens (global + per instance).
+  issueBanners: "app.issueBanners",
   wolDevices: "app.wolDevices",
   // v56: user-defined web shortcuts for the Shortcuts widget (#344).
   shortcuts: "app.shortcuts",

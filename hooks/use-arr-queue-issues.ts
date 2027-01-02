@@ -15,29 +15,25 @@ import type { ArrQueueAdapter, ArrQueueItem } from "@/lib/arr-queue-adapter";
  * the banner costs no extra requests. Normalization stays outside the queryFn
  * for the same reason (see lib/arr-queue-adapter.ts).
  *
- * Returns the raw list only — callers that hide rows (e.g. a removal awaiting
- * its refetch) derive the summary severity from what they actually render, via
- * `worstQueueSeverity`, so the badge can't disagree with the list.
+ * Returns the raw list only: hiding rows and the banner's severity are the
+ * caller's job (`buildIssueView`). With `adapter` null (Prowlarr has no queue)
+ * nothing is fetched.
  */
-export function useArrQueueIssues(adapter: ArrQueueAdapter, instanceId?: string) {
-  const { instanceId: id, enabled } = useInstanceTarget(
-    adapter.serviceId,
-    instanceId,
-  );
+export function useArrQueueIssues(adapter: ArrQueueAdapter | null): ArrQueueItem[] {
+  // "radarr" is only a placeholder: without an adapter the query is disabled.
+  const { instanceId: id, enabled } = useInstanceTarget(adapter?.serviceId ?? "radarr");
 
   const { data } = useQuery({
-    queryKey: adapter.queueQueryKey(id!),
-    queryFn: () => adapter.fetchQueue(id!),
+    queryKey: adapter ? adapter.queueQueryKey(id!) : ["no-queue"],
+    queryFn: () => adapter!.fetchQueue(id!),
     refetchInterval: POLLING_INTERVALS.queue,
-    enabled: enabled && !!id,
+    enabled: adapter != null && enabled && !!id,
   });
 
-  const issues = useMemo<ArrQueueItem[]>(() => {
-    if (!data || !id) return [];
+  return useMemo(() => {
+    if (!adapter || !data || !id) return [];
     return adapter.toItems(data, id).filter((item) => item.severity !== null);
   }, [adapter, data, id]);
-
-  return { issues, instanceId: id };
 }
 
 /** How a stuck grab is disposed of. See ArrQueueRemoveOptions for the flags. */
@@ -58,11 +54,8 @@ const REMOVE_TOAST: Record<ArrQueueRemoveMode, string> = {
   blocklist: "Release blocklisted",
 };
 
-export function useRemoveFromArrQueue(
-  adapter: ArrQueueAdapter,
-  instanceId?: string,
-) {
-  const { instanceId: id } = useInstanceTarget(adapter.serviceId, instanceId);
+export function useRemoveFromArrQueue(adapter: ArrQueueAdapter | null) {
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr");
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -72,10 +65,10 @@ export function useRemoveFromArrQueue(
     }: {
       queueId: number;
       mode: ArrQueueRemoveMode;
-    }) => adapter.removeFromQueue(id!, queueId, REMOVE_OPTIONS[mode]),
+    }) => adapter!.removeFromQueue(id!, queueId, REMOVE_OPTIONS[mode]),
     onSuccess: (_data, { mode }) => {
       toast(REMOVE_TOAST[mode]);
-      if (!id) return;
+      if (!id || !adapter) return;
       queryClient.invalidateQueries({ queryKey: adapter.queueQueryKey(id) });
       // Prefix match — also refreshes the full ["<service>", id, "wanted", "all"]
       // list, since a blocklisted grab puts its media back in wanted/missing.
@@ -91,19 +84,16 @@ export function useRemoveFromArrQueue(
  * async on the server, so the toast says "started" and the invalidated refetch
  * (plus the regular queue poll) is what clears the row.
  */
-export function useForceImportArrQueue(
-  adapter: ArrQueueAdapter,
-  instanceId?: string,
-) {
-  const { instanceId: id } = useInstanceTarget(adapter.serviceId, instanceId);
+export function useForceImportArrQueue(adapter: ArrQueueAdapter | null) {
+  const { instanceId: id } = useInstanceTarget(adapter?.serviceId ?? "radarr");
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({ downloadId }: { downloadId: string }) =>
-      adapter.forceImport!(id!, downloadId),
+      adapter!.forceImport!(id!, downloadId),
     onSuccess: () => {
-      toast(`Import started, ${adapter.displayName} is processing it`);
-      if (!id) return;
+      toast(`Import started, ${adapter?.displayName ?? "the service"} is processing it`);
+      if (!id || !adapter) return;
       queryClient.invalidateQueries({ queryKey: adapter.queueQueryKey(id) });
     },
     onError: (err) => toastError("Force import failed", err),

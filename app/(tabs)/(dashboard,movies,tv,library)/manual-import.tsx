@@ -9,12 +9,11 @@ import { Icon } from "@/components/ui/icon";
 import type { ManualImportService, ManualImportSource } from "@/lib/manual-import";
 
 /**
- * Manual import for one stuck Radarr/Sonarr grab (#306), pushed from the queue
- * issues sheet on the Movies, TV and Library tabs — the three that render
- * QueueIssuesBanner for those two services, which is exactly the array group
- * this file lives in. The same screen reviews a server folder (#470), pushed
- * from the "Import from folder" browser beside it with `folder` instead of
- * `downloadId`.
+ * Manual import for one stuck Radarr/Sonarr grab (#306), pushed from the issues
+ * sheet (useArrIssues) on the Movies, TV and Library tabs, which is exactly the
+ * array group this file lives in. The same screen reviews a server folder
+ * (#470), pushed from the "Import from folder" browser beside it with `folder`
+ * instead of `downloadId`.
  */
 export default function ManualImportScreen() {
   const params = useLocalSearchParams<{

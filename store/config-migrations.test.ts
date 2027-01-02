@@ -1962,3 +1962,30 @@ describe("v52 → v53 (Seerr sign-in mode stamp)", () => {
     expect(result.services.overseerr[0].requestAsUserId).toBe(3);
   });
 });
+
+describe("v65 → v66 (issueBanners stamp)", () => {
+  const base = {
+    version: 65,
+    services: {},
+    secrets: {},
+    dashboards: [{ id: "d1", name: "Default", widgets: [] }],
+    activeDashboardId: "d1",
+  };
+
+  it("just stamps the version, with no issueBanners invented", () => {
+    const result: any = migrateConfig(base);
+    expect(result.version).toBe(CURRENT_CONFIG_VERSION);
+    expect(result.issueBanners).toBeUndefined();
+  });
+
+  it("carries an issueBanners block through untouched", () => {
+    const issueBanners = {
+      health: "icon",
+      queue: "banner",
+      warningsAsIcon: true,
+      perInstance: { r1: { queue: "off" } },
+    };
+    const result: any = migrateConfig({ ...base, issueBanners });
+    expect(result.issueBanners).toEqual(issueBanners);
+  });
+});

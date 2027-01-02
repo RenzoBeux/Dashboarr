@@ -314,6 +314,27 @@ export interface NotificationSettings {
 
 
 
+// v66: how health and queue issues show on the *arr screens. "banner" = a slim
+// banner above the list, "icon" = only counted on the header's issues icon,
+// "off" = not shown there at all. Not in NotificationSettings because the
+// backend never reads it.
+export type IssueBannerMode = "banner" | "icon" | "off";
+export type IssueBannerKind = "health" | "queue";
+
+export interface IssueBannerDisplay {
+  health: IssueBannerMode;
+  queue: IssueBannerMode;
+  // Warnings go to the header icon; errors still get a banner.
+  warningsAsIcon: boolean;
+}
+
+export type IssueBannerOverride = Partial<IssueBannerDisplay>;
+
+export interface IssueBannerSettings extends IssueBannerDisplay {
+  // Per-instance overrides; a missing key follows the global value.
+  perInstance?: Record<string, IssueBannerOverride>;
+}
+
 export interface ExportPayload {
   version: number;
   exportedAt: string;
@@ -355,4 +376,6 @@ export interface ExportPayload {
   weekStart?: WeekStart;
   // v56 — user-defined web shortcuts for the Shortcuts widget (#344).
   shortcuts?: WebShortcut[];
+  // v66 — issue banner display on the *arr screens.
+  issueBanners?: IssueBannerSettings;
 }

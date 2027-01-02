@@ -91,7 +91,13 @@ export function removeInstance(payload: ExportPayload, kind: ServiceId, id: stri
     }
     notificationSettings = ns;
   }
-  return { ...payload, services, secrets, dashboards, notificationSettings };
+  let issueBanners = payload.issueBanners;
+  if (issueBanners?.perInstance && id in issueBanners.perInstance) {
+    const per = { ...issueBanners.perInstance };
+    delete per[id];
+    issueBanners = { ...issueBanners, perInstance: per };
+  }
+  return { ...payload, services, secrets, dashboards, notificationSettings, issueBanners };
 }
 
 /**

@@ -264,6 +264,37 @@ export async function testAllForHealthSource(
   return summarizeTestAll(results, target, names);
 }
 
+// *arr only re-runs its health checks on its own schedule, so after a passing
+// Test all the old warning stays in /health for hours. The CheckHealth command
+// re-runs them all in the background: wait for it, so the next refetch sees the
+// new result. A slow download client can stretch it to over a minute.
+const RECHECK_TIMEOUT_MS = TEST_ALL_TIMEOUT_MS;
+const RECHECK_POLL_MS = 1_000;
+
+export async function recheckArrHealth(
+  serviceId: ArrHealthServiceId,
+  instanceId?: string,
+): Promise<void> {
+  const command = await serviceRequest<{ id?: unknown } | null>(serviceId, "/command", {
+    method: "POST",
+    body: JSON.stringify({ name: "CheckHealth" }),
+    instanceId,
+  });
+  const id = command?.id;
+  if (typeof id !== "number") return;
+  const deadline = Date.now() + RECHECK_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, RECHECK_POLL_MS));
+    const state = await serviceRequest<{ status?: unknown } | null>(
+      serviceId,
+      `/command/${id}`,
+      { instanceId },
+    );
+    const status = state?.status;
+    if (status !== "queued" && status !== "started") return;
+  }
+}
+
 // One-line verdict for the results view's header. The per-provider detail lives
 // in the list below it, so this stays a count and never has to elide anything.
 export function describeTestAllOutcome(outcome: TestAllOutcome): {

@@ -1,11 +1,13 @@
 import { router } from "expo-router";
-import { Cloud } from "lucide-react-native";
+import { Cloud, EyeOff } from "lucide-react-native";
 import { ScreenWrapper } from "@/components/common/screen-wrapper";
 import { BackHeader } from "@/components/common/back-header";
 import { BackendStatusPill } from "@/components/ui/backend-status-pill";
 import { SettingsGroup } from "@/components/settings/settings-group";
 import { SettingsRow } from "@/components/settings/settings-row";
 import { SettingsToggleRow } from "@/components/settings/settings-toggle-row";
+import { BANNER_MODE_OPTIONS, DefaultSegments } from "@/components/settings/default-segments";
+import { hiddenChecksSummary, useHiddenCheckGroups } from "@/hooks/use-hidden-check-groups";
 import { useConfigStore } from "@/store/config-store";
 import { isWebSlotPending, useBackendStore } from "@/store/backend-store";
 
@@ -22,6 +24,9 @@ export default function NotificationsSettingsScreen() {
   const overseerrNewRequest = useConfigStore((s) => s.notificationSettings.overseerrNewRequest);
   const setNotifSetting = useConfigStore((s) => s.setNotificationSetting);
   const webSlotPending = useBackendStore((s) => isWebSlotPending(s));
+  const issueBanners = useConfigStore((s) => s.issueBanners);
+  const setIssueBannerSetting = useConfigStore((s) => s.setIssueBannerSetting);
+  const hiddenGroups = useHiddenCheckGroups();
 
   return (
     <ScreenWrapper>
@@ -114,6 +119,40 @@ export default function NotificationsSettingsScreen() {
           subtitleTone={webSlotPending ? "warn" : "default"}
           onPress={() => router.push("/backend")}
           right={<BackendStatusPill />}
+        />
+      </SettingsGroup>
+
+      {/* Outside the "Enable notifications" switch: these banners are on-screen
+          status, not alerts. */}
+      <SettingsGroup
+        title="Issue banners"
+        footer="On the Radarr, Sonarr, Lidarr, Prowlarr and Bindery screens. Open a specific instance in Services to override per-instance."
+      >
+        <DefaultSegments
+          inset
+          label="Health issues"
+          options={BANNER_MODE_OPTIONS}
+          value={issueBanners.health}
+          onChange={(v) => setIssueBannerSetting("health", v)}
+        />
+        <DefaultSegments
+          inset
+          label="Queue issues"
+          options={BANNER_MODE_OPTIONS}
+          value={issueBanners.queue}
+          onChange={(v) => setIssueBannerSetting("queue", v)}
+        />
+        <SettingsToggleRow
+          label="Warnings as an icon only"
+          description="Errors still get a banner"
+          value={issueBanners.warningsAsIcon}
+          onValueChange={(v) => setIssueBannerSetting("warningsAsIcon", v)}
+        />
+        <SettingsRow
+          icon={EyeOff}
+          label="Hidden health checks"
+          subtitle={hiddenChecksSummary(hiddenGroups)}
+          onPress={() => router.push("/settings/hidden-health-checks")}
         />
       </SettingsGroup>
     </ScreenWrapper>

@@ -31,6 +31,7 @@ import {
   ARR_HEALTH_SERVICE_IDS,
   describeTestAllOutcome,
   formatTestAllReport,
+  recheckArrHealth,
   testAllForHealthSource,
   testAllTargetForHealthSource,
   type ArrHealthServiceId,
@@ -187,6 +188,36 @@ describe("testAllForHealthSource", () => {
     const outcome = await testAllForHealthSource("radarr", "IndexerStatusCheck");
     expect(outcome).toMatchObject({ providers: [], failed: 0 });
     expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("recheckArrHealth", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it("sends CheckHealth and waits until the command is done", async () => {
+    mockRequest
+      .mockResolvedValueOnce({ id: 42, status: "queued" })
+      .mockResolvedValueOnce({ id: 42, status: "started" })
+      .mockResolvedValueOnce({ id: 42, status: "completed" });
+    const done = recheckArrHealth("radarr", "r1");
+    await jest.advanceTimersByTimeAsync(3_000);
+    await done;
+    expect(mockRequest).toHaveBeenNthCalledWith(1, "radarr", "/command", {
+      method: "POST",
+      body: JSON.stringify({ name: "CheckHealth" }),
+      instanceId: "r1",
+    });
+    expect(mockRequest).toHaveBeenNthCalledWith(3, "radarr", "/command/42", { instanceId: "r1" });
+    expect(mockRequest).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops waiting after 2 minutes", async () => {
+    mockRequest.mockResolvedValue({ id: 7, status: "started" });
+    const done = recheckArrHealth("sonarr");
+    await jest.advanceTimersByTimeAsync(121_000);
+    await expect(done).resolves.toBeUndefined();
+    expect(mockRequest.mock.calls.length).toBeLessThanOrEqual(122);
   });
 });
 

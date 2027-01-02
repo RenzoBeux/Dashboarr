@@ -212,7 +212,7 @@ describe("tab route resolution", () => {
       });
       checked += 1;
     }
-    expect(checked).toBe(38);
+    expect(checked).toBe(39);
   });
 
   it("keeps a rewritten link in the Dashboard stack even from another tab", () => {

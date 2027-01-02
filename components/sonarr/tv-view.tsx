@@ -21,8 +21,13 @@ import {
   ScreenWrapper,
   useScreenBottomPadding,
 } from "@/components/common/screen-wrapper";
-import { HealthIssuesBanner } from "@/components/services/health-issues-banner";
-import { QueueIssuesBanner } from "@/components/services/queue-issues-banner";
+import { useArrIssues } from "@/components/services/arr-issues";
+import { QuickReturnBar } from "@/components/common/quick-return-bar";
+import {
+  InListSearch,
+  ScreenScrollProvider,
+  useScreenScroll,
+} from "@/components/common/screen-scroll";
 import { FolderImportButton } from "@/components/services/folder-import-button";
 import { sonarrArrQueueAdapter } from "@/lib/arr-queue-adapters/sonarr";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -237,6 +242,16 @@ export const TvView = memo(function TvView({
   const { refreshing, onRefresh } = usePullToRefresh([["sonarr"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
+  const scroll = useScreenScroll({
+    // Posters and rows are separate lists too.
+    listKey: `${tab}:${view.mode}`,
+    hasSearch: tab === "library",
+  });
+  const issues = useArrIssues({
+    healthServiceId: "sonarr",
+    queueAdapter: sonarrArrQueueAdapter,
+    scroll,
+  });
 
   const searchSeries = useSearchForSeries();
   const searchEpisodes = useSearchForEpisodes();
@@ -370,34 +385,57 @@ export const TvView = memo(function TvView({
     />
   );
 
+  // Shown in the list header and again in the QuickReturnBar.
+  const toolbar = (
+    <LibraryToolbar
+      title="TV Shows"
+      serviceId="sonarr"
+      online={sonarrHealth?.online}
+      actions={
+        <>
+          {issues.headerButton}
+          <FolderImportButton service="sonarr" />
+          <ToolbarIconButton
+            icon={ScanSearch}
+            label="Search all missing episodes"
+            onPress={handleSearchMissing}
+            disabled={searchMissing.isPending}
+          />
+          <ToolbarIconButton
+            icon={Search}
+            label="Add series"
+            onPress={() => router.push("/series/search")}
+          />
+        </>
+      }
+      view={tab === "library" ? { mode: view.mode, onToggle: view.toggle } : undefined}
+    />
+  );
+
+  // Same two places.
+  const searchField = (onFocusChange?: (focused: boolean) => void) => (
+    <LibrarySearchField
+      query={search.query}
+      onQuery={search.setQuery}
+      onFocusChange={onFocusChange}
+      accessibilityLabel="Search your shows"
+      filter={{
+        onPress: () => setFilterSortOpen(true),
+        activeCount: tokens.length,
+        sort: {
+          icon: librarySortIcon(sort),
+          label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
+        },
+      }}
+    />
+  );
+
   const header = (
     <>
       {topSlot}
-      <LibraryToolbar
-        title="TV Shows"
-        serviceId="sonarr"
-        online={sonarrHealth?.online}
-        actions={
-          <>
-            <FolderImportButton service="sonarr" />
-            <ToolbarIconButton
-              icon={ScanSearch}
-              label="Search all missing episodes"
-              onPress={handleSearchMissing}
-              disabled={searchMissing.isPending}
-            />
-            <ToolbarIconButton
-              icon={Search}
-              label="Add series"
-              onPress={() => router.push("/series/search")}
-            />
-          </>
-        }
-        view={tab === "library" ? { mode: view.mode, onToggle: view.toggle } : undefined}
-      />
+      <View onLayout={scroll.onTitleLayout}>{toolbar}</View>
 
-      <HealthIssuesBanner serviceId="sonarr" className="mb-4" />
-      <QueueIssuesBanner adapter={sonarrArrQueueAdapter} className="mb-4" />
+      {issues.banners}
 
       <ScrollView
         horizontal
@@ -423,19 +461,7 @@ export const TvView = memo(function TvView({
 
       {tab === "library" && (
         <>
-          <LibrarySearchField
-            query={search.query}
-            onQuery={search.setQuery}
-            accessibilityLabel="Search your shows"
-            filter={{
-              onPress: () => setFilterSortOpen(true),
-              activeCount: tokens.length,
-              sort: {
-                icon: librarySortIcon(sort),
-                label: SORT_OPTIONS.find((o) => o.key === sort)?.label ?? sort,
-              },
-            }}
-          />
+          <InListSearch scroll={scroll}>{searchField()}</InListSearch>
           <FilterTokenRow tokens={tokens} />
         </>
       )}
@@ -444,32 +470,44 @@ export const TvView = memo(function TvView({
 
   const body = (
     <>
-      {tab === "library" && (
-        <SeriesLibrary
-          monitorFilter={monitorFilter}
-          statusFilter={statusFilter}
-          query={search.applied}
-          mode={view.mode}
-          tagFilter={tagFilter.predicate}
-          sort={sort}
-          onShowAll={showAll}
-          onLongPress={openSeriesSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "calendar" && (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={contentContainerStyle}
-          refreshControl={refreshCtl}
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          <CalendarView onLongPress={openCalendarSheet} />
-        </ScrollView>
-      )}
+      <ScreenScrollProvider value={scroll.onScroll}>
+        <View className="flex-1">
+          {tab === "library" && (
+            <SeriesLibrary
+              monitorFilter={monitorFilter}
+              statusFilter={statusFilter}
+              query={search.applied}
+              mode={view.mode}
+              tagFilter={tagFilter.predicate}
+              sort={sort}
+              onShowAll={showAll}
+              onLongPress={openSeriesSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "calendar" && (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={contentContainerStyle}
+              refreshControl={refreshCtl}
+              showsVerticalScrollIndicator={false}
+              onScroll={scroll.onScroll}
+              scrollEventThrottle={16}
+            >
+              {header}
+              <CalendarView onLongPress={openCalendarSheet} />
+            </ScrollView>
+          )}
+          <QuickReturnBar visible={scroll.titleVisible} onHeight={scroll.onBarHeight}>
+            {toolbar}
+            {tab === "library" && searchField(scroll.setTypingInBar)}
+          </QuickReturnBar>
+        </View>
+      </ScreenScrollProvider>
+
+      {issues.modals}
 
       <ActionSheet
         {...flow.bind("actions")}

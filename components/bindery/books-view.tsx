@@ -22,7 +22,9 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { ScreenWrapper, useScreenBottomPadding } from "@/components/common/screen-wrapper";
 import { ServiceHeader } from "@/components/common/service-header";
-import { QueueIssuesBanner } from "@/components/services/queue-issues-banner";
+import { useArrIssues } from "@/components/services/arr-issues";
+import { QuickReturnBar } from "@/components/common/quick-return-bar";
+import { ScreenScrollProvider, useScreenScroll } from "@/components/common/screen-scroll";
 import { binderyArrQueueAdapter } from "@/lib/arr-queue-adapters/bindery";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -173,6 +175,13 @@ export const BooksView = memo(function BooksView({
   const { refreshing, onRefresh } = usePullToRefresh([["bindery"]]);
   const bottomPadding = useScreenBottomPadding();
   const uiScale = useUiScale();
+  const scroll = useScreenScroll({ listKey: tab });
+  // Queue issues only: Bindery exposes no *arr-style health-check array.
+  const issues = useArrIssues({
+    queueAdapter: binderyArrQueueAdapter,
+    scroll,
+    headerVariant: "plain",
+  });
 
   const updateAuthor = useUpdateBinderyAuthor();
   const deleteAuthor = useDeleteBinderyAuthor();
@@ -284,11 +293,12 @@ export const BooksView = memo(function BooksView({
     />
   );
 
-  const header = (
-    <>
-      {topSlot}
-      <View className="flex-row items-center justify-between">
-        <ServiceHeader name="Books" online={binderyHealth?.online} serviceId="bindery" />
+  // Shown in the list header and again in the QuickReturnBar.
+  const toolbar = (
+    <View className="flex-row items-center justify-between">
+      <ServiceHeader className="shrink" name="Books" online={binderyHealth?.online} serviceId="bindery" />
+      <View className="flex-row items-center">
+        {issues.headerButton}
         <Pressable
           onPress={() => router.push("/author/search")}
           className="p-2 active:opacity-70"
@@ -297,10 +307,15 @@ export const BooksView = memo(function BooksView({
           <Icon icon={Search} size={ICON.LG} color="#a1a1aa" />
         </Pressable>
       </View>
+    </View>
+  );
 
-      {/* No HealthIssuesBanner: Bindery exposes no *arr-style health-check
-          array, so there is nothing for it to render. */}
-      <QueueIssuesBanner adapter={binderyArrQueueAdapter} className="mb-4" />
+  const header = (
+    <>
+      {topSlot}
+      <View onLayout={scroll.onTitleLayout}>{toolbar}</View>
+
+      {issues.banners}
 
       <ScrollView
         horizontal
@@ -350,36 +365,45 @@ export const BooksView = memo(function BooksView({
 
   const body = (
     <>
-      {tab === "library" && (
-        <AuthorLibrary
-          monitorFilter={monitorFilter}
-          sort={sort}
-          onLongPress={openAuthorSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "wanted" && (
-        <BookWanted
-          mediaFilter={mediaFilter}
-          onLongPress={openBookSheet}
-          listHeader={header}
-          refreshControl={refreshCtl}
-          contentContainerStyle={contentContainerStyle}
-        />
-      )}
-      {tab === "queue" && (
-        <ScrollView
-          className="flex-1"
-          contentContainerStyle={contentContainerStyle}
-          refreshControl={refreshCtl}
-          showsVerticalScrollIndicator={false}
-        >
-          {header}
-          <BookQueue />
-        </ScrollView>
-      )}
+      <ScreenScrollProvider value={scroll.onScroll}>
+        <View className="flex-1">
+          {tab === "library" && (
+            <AuthorLibrary
+              monitorFilter={monitorFilter}
+              sort={sort}
+              onLongPress={openAuthorSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "wanted" && (
+            <BookWanted
+              mediaFilter={mediaFilter}
+              onLongPress={openBookSheet}
+              listHeader={header}
+              refreshControl={refreshCtl}
+              contentContainerStyle={contentContainerStyle}
+            />
+          )}
+          {tab === "queue" && (
+            <ScrollView
+              className="flex-1"
+              contentContainerStyle={contentContainerStyle}
+              refreshControl={refreshCtl}
+              showsVerticalScrollIndicator={false}
+              onScroll={scroll.onScroll}
+              scrollEventThrottle={16}
+            >
+              {header}
+              <BookQueue />
+            </ScrollView>
+          )}
+          <QuickReturnBar visible={scroll.titleVisible}>{toolbar}</QuickReturnBar>
+        </View>
+      </ScreenScrollProvider>
+
+      {issues.modals}
 
       <ActionSheet
         {...flow.bind("authorActions")}

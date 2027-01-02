@@ -525,6 +525,10 @@ describe("queueEtaLabel", () => {
     expect(queueEtaLabel({ status: "queued" })).toBeUndefined();
   });
 
+  it("is nothing once the download is done", () => {
+    expect(queueEtaLabel({ status: "completed", timeleft: "00:00:00" })).toBeUndefined();
+  });
+
   it("is never an ETA for a held release", () => {
     // Its timeleft counts down to the grab, not to a finished download.
     expect(queueEtaLabel({ status: "delay", timeleft: "00:42:00" })).toBe(
